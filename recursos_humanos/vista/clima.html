@@ -1,0 +1,12 @@
+{% extends 'recursos_humanos/vista/base_rh.html' %}
+{% block seccion %}
+<h2>Clima laboral</h2>
+<p class="vacio">Encuestas anónimas por área. Escala de 1 a 5.</p>
+<div class="tabla-wrap"><table class="tabla">
+  <thead><tr><th>Fecha</th><th>Área</th><th class="num">Satisfacción</th><th class="num">Comunicación</th><th class="num">Ambiente</th><th>Comentario</th></tr></thead>
+  <tbody>
+  {% for c in filas %}
+    <tr><td>{{ c.fecha|date:"d/m/Y" }}</td><td>{{ c.area }}</td><td class="num">{{ c.satisfaccion }}</td><td class="num">{{ c.comunicacion }}</td><td class="num">{{ c.ambiente }}</td><td>{{ c.comentario|default:"—" }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="vacio">Aún no hay encuestas registradas.</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endblock %}

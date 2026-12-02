@@ -1,0 +1,16 @@
+{% extends 'recursos_humanos/vista/base_rh.html' %}
+{% block seccion %}
+<h2>Nóminas</h2>
+<div class="tabla-wrap"><table class="tabla">
+  <thead><tr><th>Periodo</th><th>Empleado</th><th class="num">Sueldo base</th><th class="num">Percepciones</th><th class="num">Deducciones</th><th class="num">Neto</th><th>Pago</th><th>Estatus</th></tr></thead>
+  <tbody>
+  {% for n in filas %}
+    <tr><td>{{ n.periodo_inicio|date:"d/m" }} al {{ n.periodo_fin|date:"d/m/Y" }}</td><td>{{ n.empleado.nombre_completo }}</td>
+        <td class="num">${{ n.sueldo_base|floatformat:2 }}</td><td class="num">${{ n.percepciones|floatformat:2 }}</td>
+        <td class="num">${{ n.deducciones|floatformat:2 }}</td><td class="num">${{ n.neto|floatformat:2 }}</td>
+        <td>{{ n.fecha_pago|date:"d/m/Y" }}</td><td>{{ n.estatus }}</td></tr>
+  {% empty %}<tr><td colspan="8" class="vacio">Aún no hay nóminas registradas.</td></tr>{% endfor %}
+  </tbody>
+  {% if total %}<tfoot><tr><th colspan="5">Total neto</th><th class="num">${{ total|floatformat:2 }}</th><th colspan="2"></th></tr></tfoot>{% endif %}
+</table></div>
+{% endblock %}

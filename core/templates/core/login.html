@@ -1,0 +1,16 @@
+{% extends 'core/base.html' %}
+{% block title %}Iniciar sesión · Movilidad CDMX{% endblock %}
+{% block content %}
+<div class="login">
+  <h1>Iniciar sesión</h1>
+  <p class="sub">Entra con tu usuario para ir al panel de tu departamento.</p>
+  <form method="post">{% csrf_token %}
+    <label for="id_username">Usuario</label>
+    <input id="id_username" name="username" autocomplete="username" autofocus required>
+    <label for="id_password">Contraseña</label>
+    <input id="id_password" name="password" type="password" autocomplete="current-password" required>
+    {% if form.errors %}<div class="aviso error">Usuario o contraseña incorrectos.</div>{% endif %}
+    <button class="btn-c" type="submit">Entrar</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends 'recursos_humanos/vista/base_rh.html' %}
+{% block seccion %}
+<h2>Pagos</h2>
+<div class="tabla-wrap"><table class="tabla">
+  <thead><tr><th>Fecha</th><th>Empleado</th><th>Concepto</th><th>Método</th><th class="num">Monto</th></tr></thead>
+  <tbody>
+  {% for p in filas %}
+    <tr><td>{{ p.fecha_pago|date:"d/m/Y" }}</td><td>{{ p.empleado.nombre_completo }}</td><td>{{ p.concepto }}</td><td>{{ p.metodo }}</td><td class="num">${{ p.monto|floatformat:2 }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="vacio">Aún no hay pagos registrados.</td></tr>{% endfor %}
+  </tbody>
+  {% if total %}<tfoot><tr><th colspan="4">Total</th><th class="num">${{ total|floatformat:2 }}</th></tr></tfoot>{% endif %}
+</table></div>
+{% endblock %}

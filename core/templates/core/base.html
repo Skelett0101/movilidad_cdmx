@@ -1,0 +1,28 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Movilidad CDMX{% endblock %}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'core/movilidad.css' %}">
+</head>
+<body>
+  <header class="bar">
+    <div class="wrap">
+      <a class="logo" href="/">
+        <span class="mark"><i style="background:#E85A0C"></i><i style="background:#4FBFE0"></i><i style="background:#009A44"></i><i style="background:#D2112D"></i></span>
+        MOVILIDAD CDMX
+      </a>
+      {% if user.is_authenticated %}
+      <div>
+        <span class="quien">{{ user.get_full_name|default:user.username }}</span>
+        <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+      </div>
+      {% endif %}
+    </div>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <div class="stripe" aria-hidden="true"></div>
+</body>
+</html>

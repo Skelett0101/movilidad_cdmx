@@ -1,0 +1,10 @@
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.vscode/
+.idea/
+# Buzones de notificaciones: los mensajes de prueba no se suben
+notificaciones/*
+!notificaciones/.gitkeep

@@ -1,0 +1,59 @@
+{% extends 'core/base.html' %}
+{% block title %}{{ depto.nombre }} · Movilidad CDMX{% endblock %}
+{% block content %}
+<div class="dh" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <div class="wrap">
+    <h1>{{ depto.nombre }}</h1>
+    <p>{{ depto.descripcion }}</p>
+  </div>
+</div>
+
+<div class="wrap" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  {% if messages %}{% for m in messages %}<div class="aviso {{ m.tags }}">{{ m }}</div>{% endfor %}{% endif %}
+
+  <div class="grid">
+    <div>
+      {# ===== Cada departamento reemplaza este bloque en SU plantilla ===== #}
+      <div class="contenido-depto">
+        {% block contenido_depto %}<p>Aquí va el contenido de {{ depto.nombre }}.</p>{% endblock %}
+      </div>
+
+      <div class="panel">
+        <h2>Enviar notificación</h2>
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="accion" value="enviar">
+          <label for="para">Para</label>
+          <select id="para" name="para" required>
+            {% for clave, nombre in destinos %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+          </select>
+          <label for="asunto">Asunto</label>
+          <input id="asunto" name="asunto" required>
+          <label for="detalle">Detalle (opcional)</label>
+          <textarea id="detalle" name="detalle" rows="3"></textarea>
+          <button class="btn-c" type="submit">Enviar notificación</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Bandeja{% if sin_leer %}<span class="pill">{{ sin_leer }} sin leer</span>{% endif %}</h2>
+      {% for m in bandeja %}
+        <div class="msg {% if not m.leida %}nueva{% endif %}">
+          <strong>{{ m.asunto }}</strong>
+          <span class="meta">De {{ m.de_nombre }} · {{ m.fecha|slice:":16" }}</span>
+          {% if m.datos %}<dl>{% for k, v in m.datos.items %}<dt>{{ k }}:</dt><dd>{{ v }}</dd><br>{% endfor %}</dl>{% endif %}
+          {% if not m.leida %}
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="accion" value="leida">
+            <input type="hidden" name="archivo" value="{{ m.archivo }}">
+            <button class="btn-ghost" type="submit">Marcar como leída</button>
+          </form>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p class="vacio">No tienes notificaciones. Cuando otro departamento te escriba, aparecerán aquí.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

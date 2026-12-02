@@ -1,0 +1,23 @@
+{% extends 'core/base.html' %}
+{% block title %}Recursos humanos · Movilidad CDMX{% endblock %}
+{% block content %}
+<div class="dh" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <div class="wrap">
+    <h1>Recursos humanos</h1>
+    <p>{{ depto.descripcion }}</p>
+  </div>
+</div>
+<div class="wrap" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <nav class="subnav" aria-label="Secciones de Recursos humanos">
+    <a href="{% url 'recursos_humanos:panel' %}">Panel</a>
+    <a href="{% url 'recursos_humanos:contrataciones' %}" {% if seccion == 'contrataciones' %}class="activo"{% endif %}>Contratación</a>
+    <a href="{% url 'recursos_humanos:pagos' %}" {% if seccion == 'pagos' %}class="activo"{% endif %}>Pagos</a>
+    <a href="{% url 'recursos_humanos:nominas' %}" {% if seccion == 'nominas' %}class="activo"{% endif %}>Nóminas</a>
+    <a href="{% url 'recursos_humanos:evaluaciones' %}" {% if seccion == 'evaluaciones' %}class="activo"{% endif %}>Evaluación de desempeño</a>
+    <a href="{% url 'recursos_humanos:clima' %}" {% if seccion == 'clima' %}class="activo"{% endif %}>Clima laboral</a>
+  </nav>
+  <div class="panel seccion">
+    {% block seccion %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

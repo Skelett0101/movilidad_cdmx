@@ -1,0 +1,12 @@
+{% extends 'recursos_humanos/vista/base_rh.html' %}
+{% block seccion %}
+<h2>Evaluación de desempeño</h2>
+<div class="tabla-wrap"><table class="tabla">
+  <thead><tr><th>Empleado</th><th>Periodo</th><th class="num">Puntualidad</th><th class="num">Calidad</th><th class="num">Equipo</th><th class="num">Final</th><th>Evaluó</th><th>Comentarios</th></tr></thead>
+  <tbody>
+  {% for e in filas %}
+    <tr><td>{{ e.empleado.nombre_completo }}</td><td>{{ e.periodo }}</td><td class="num">{{ e.puntualidad }}</td><td class="num">{{ e.calidad_trabajo }}</td>
+        <td class="num">{{ e.trabajo_equipo }}</td><td class="num"><strong>{{ e.calificacion_final|floatformat:1 }}</strong></td><td>{{ e.evaluador }}</td><td>{{ e.comentarios|default:"—" }}</td></tr>
+  {% empty %}<tr><td colspan="8" class="vacio">Aún no hay evaluaciones registradas.</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endblock %}

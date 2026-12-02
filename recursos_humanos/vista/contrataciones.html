@@ -1,0 +1,13 @@
+{% extends 'recursos_humanos/vista/base_rh.html' %}
+{% block seccion %}
+<h2>Contratación</h2>
+<div class="tabla-wrap"><table class="tabla">
+  <thead><tr><th>Empleado</th><th>Puesto</th><th>Tipo de contrato</th><th>Inicio</th><th>Fin</th><th class="num">Salario mensual</th><th>Estatus</th></tr></thead>
+  <tbody>
+  {% for c in filas %}
+    <tr><td>{{ c.empleado.nombre_completo }}</td><td>{{ c.puesto }}</td><td>{{ c.tipo_contrato }}</td>
+        <td>{{ c.fecha_inicio|date:"d/m/Y" }}</td><td>{{ c.fecha_fin|date:"d/m/Y"|default:"—" }}</td>
+        <td class="num">${{ c.salario_mensual|floatformat:2 }}</td><td>{{ c.estatus }}</td></tr>
+  {% empty %}<tr><td colspan="7" class="vacio">Aún no hay contrataciones registradas.</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endblock %}
