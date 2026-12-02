@@ -11,4 +11,6 @@ urlpatterns = [
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
     path('redirigir/', views.redirigir, name='redirigir'),
     path('sin-rol/', views.sin_rol, name='sin_rol'),
+    path('api/auth/login', views.api_login, name='api_login'),
+    path('api/auth/register', views.api_register, name='api_register'),
 ]

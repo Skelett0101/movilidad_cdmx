@@ -1,28 +1,164 @@
 {% load static %}<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Movilidad CDMX{% endblock %}</title>
-  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'core/movilidad.css' %}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}Movilidad CDMX · Menú Principal{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<script>(function(){var t=localStorage.getItem('movilidad_theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;})();</script>
+<style>
+:root{
+  --black:#0A0A0A;
+  --bg:#F4F4F4;
+  --panel:#FFFFFF;
+  --ink:#0A0A0A;
+  --mute:#55555C;
+  --line:#DADADA;
+  --edge:#0A0A0A;
+  --pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M10 70 L60 20 L110 70 M10 100 L60 50 L110 100' fill='none' stroke='%23E6E6E6' stroke-width='14'/%3E%3C/svg%3E");
+  --stripe:linear-gradient(90deg,#E85A0C 0 12.5%,#4FBFE0 0 25%,#009A44 0 37.5%,#7CB82F 0 50%,#D2112D 0 62.5%,#0059A6 0 75%,#8A3F96 0 87.5%,#E8559F 0);
+  --f1:"Unbounded","Arial Black",sans-serif;
+  --f2:"Figtree","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#121212;--panel:#1C1C1C;--ink:#F5F5F5;--mute:#B8B8BE;--line:#333;--edge:#6A6A6A;
+    --pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M10 70 L60 20 L110 70 M10 100 L60 50 L110 100' fill='none' stroke='%231D1D1D' stroke-width='14'/%3E%3C/svg%3E");
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#121212;--panel:#1C1C1C;--ink:#F5F5F5;--mute:#B8B8BE;--line:#333;--edge:#6A6A6A;
+  --pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M10 70 L60 20 L110 70 M10 100 L60 50 L110 100' fill='none' stroke='%231D1D1D' stroke-width='14'/%3E%3C/svg%3E");
+}
+*,*::before,*::after{box-sizing:border-box}
+html{font-size:max(16px,.8334vw);-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  min-height:100dvh;
+  display:flex;
+  flex-direction:column;
+  background-color:var(--bg);
+  background-image:var(--pat);
+  background-size:7.5rem;
+  color:var(--ink);
+  font:400 1rem/1.55 var(--f2);
+}
+main{flex:1}
+button,a{font:inherit;color:inherit}
+:focus-visible{outline:.2rem solid #4FBFE0;outline-offset:.125rem}
+.wrap{width:100%;max-width:74rem;margin:0 auto;padding-inline:1.25rem}
+
+/* Barra superior */
+.bar{background:var(--black);color:#fff;position:sticky;top:0;z-index:30;border-bottom:1px solid #2A2A2A}
+.bar .wrap{display:flex;flex-wrap:wrap;align-items:center;column-gap:1rem;min-height:3.6rem}
+.logo{display:flex;align-items:center;gap:.6rem;background:none;border:0;cursor:pointer;color:#fff;font:700 .9rem var(--f1);white-space:nowrap;min-height:3.6rem;padding:0;text-decoration:none}
+.mark{display:grid;grid-template-columns:repeat(2,.75rem);gap:.12rem}
+.mark i{width:.75rem;height:.75rem;border-radius:.12rem}
+.menu{display:flex;gap:.5rem;margin-left:auto;align-items:center}
+
+/* Etiqueta identificadora de usuario en sesión */
+.user-badge{
+  display:inline-flex;align-items:center;gap:.45rem;
+  padding:.38rem .75rem;border-radius:.5rem;
+  background:#171717;border:1px solid #2E2E2E;
+  font-size:.86rem;color:#EAEAEA;white-space:nowrap;
+}
+.user-dot{width:.5rem;height:.5rem;border-radius:50%;background:#009A44;flex:none}
+.user-tag{color:#9E9EA8;font-weight:500}
+.user-name{color:#FFFFFF;font-weight:600}
+
+/* Botones de barra */
+.menu button,.menu .btn-logout{
+  background:none;border:1px solid transparent;color:#fff;
+  padding:.42rem .8rem;border-radius:.5rem;cursor:pointer;
+  font-size:.88rem;font-weight:500;white-space:nowrap;text-decoration:none;
+}
+.menu button:hover{background:#262626}
+.menu .btn-logout{border-color:rgba(210,17,45,.55);color:#FF8A9B}
+.menu .btn-logout:hover{background:#D2112D;border-color:#D2112D;color:#fff}
+
+.burger{display:none;margin-left:auto;align-self:center;background:none;border:.1rem solid #666;color:#fff;border-radius:.5rem;padding:.35rem .8rem;cursor:pointer}
+
+/* Franja de colores */
+.stripe{height:.5rem;background:var(--stripe);background-size:30rem 100%;animation:slide 14s linear infinite}
+@keyframes slide{to{background-position-x:30rem}}
+
+@media (max-width:768px){
+  .burger{display:block}
+  .menu{display:none;flex:0 0 100%;order:3;margin:0;flex-direction:column;align-items:stretch;gap:.4rem;padding:.3rem 0 .85rem}
+  .menu.open{display:flex}
+  .user-badge{justify-content:center}
+  .menu button,.menu .btn-logout{text-align:center}
+}
+@media (prefers-reduced-motion:reduce){
+  .stripe{animation:none}
+}
+</style>
+<link rel="stylesheet" href="{% static 'core/movilidad.css' %}">
 </head>
 <body>
-  <header class="bar">
-    <div class="wrap">
-      <a class="logo" href="/">
-        <span class="mark"><i style="background:#E85A0C"></i><i style="background:#4FBFE0"></i><i style="background:#009A44"></i><i style="background:#D2112D"></i></span>
-        MOVILIDAD CDMX
-      </a>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="logo" href="{% if user.is_authenticated %}{% url 'core:redirigir' %}{% else %}{% url 'core:login' %}{% endif %}" aria-label="Inicio">
+      <span class="mark">
+        <i style="background:#E85A0C"></i>
+        <i style="background:#4FBFE0"></i>
+        <i style="background:#009A44"></i>
+        <i style="background:#D2112D"></i>
+      </span>
+      MOVILIDAD CDMX
+    </a>
+
+    <button class="burger" id="bg" type="button" aria-expanded="false" aria-controls="menu">Menú</button>
+
+    <nav class="menu" id="menu" aria-label="Sesión y controles">
       {% if user.is_authenticated %}
-      <div>
-        <span class="quien">{{ user.get_full_name|default:user.username }}</span>
-        <form method="post" action="{% url 'core:logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+      <div class="user-badge" id="session-user" aria-label="Usuario en sesión">
+        <i class="user-dot" aria-hidden="true"></i>
+        <span class="user-tag">Usuario:</span>
+        <span class="user-name" id="nombre-usuario">{{ user.get_full_name|default:user.username }}</span>
       </div>
       {% endif %}
-    </div>
-  </header>
-  <main>{% block content %}{% endblock %}</main>
-  <div class="stripe" aria-hidden="true"></div>
+
+      <button type="button" id="th">Cambiar tema</button>
+
+      {% if user.is_authenticated %}
+      <form method="post" action="{% url 'core:logout' %}" style="display:contents;margin:0">
+        {% csrf_token %}
+        <button type="submit" class="btn-logout" id="logout">Cerrar sesión</button>
+      </form>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+<div class="stripe" aria-hidden="true"></div>
+
+<main>{% block content %}{% endblock %}</main>
+
+<script>
+var $ = function(i){ return document.getElementById(i); };
+
+$("bg").onclick = function(){
+  var o = $("menu").classList.toggle("open");
+  $("bg").setAttribute("aria-expanded", o);
+};
+
+$("th").onclick = function(){
+  var r = document.documentElement;
+  var dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  var next = dark ? "light" : "dark";
+  r.dataset.theme = next;
+  localStorage.setItem("movilidad_theme", next);
+};
+
+document.addEventListener("keydown", function(e){
+  if (e.key === "Escape") {
+    $("menu").classList.remove("open");
+    $("bg").setAttribute("aria-expanded", "false");
+  }
+});
+</script>
 </body>
 </html>

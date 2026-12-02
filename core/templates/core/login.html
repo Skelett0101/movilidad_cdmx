@@ -1,16 +1,250 @@
-{% extends 'core/base.html' %}
-{% block title %}Iniciar sesión · Movilidad CDMX{% endblock %}
-{% block content %}
-<div class="login">
-  <h1>Iniciar sesión</h1>
-  <p class="sub">Entra con tu usuario para ir al panel de tu departamento.</p>
-  <form method="post">{% csrf_token %}
-    <label for="id_username">Usuario</label>
-    <input id="id_username" name="username" autocomplete="username" autofocus required>
-    <label for="id_password">Contraseña</label>
-    <input id="id_password" name="password" type="password" autocomplete="current-password" required>
-    {% if form.errors %}<div class="aviso error">Usuario o contraseña incorrectos.</div>{% endif %}
-    <button class="btn-c" type="submit">Entrar</button>
-  </form>
-</div>
-{% endblock %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Acceso · Movilidad CDMX</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<script>(function(){var t=localStorage.getItem('movilidad_theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;})();</script>
+<style>
+:root{--black:#0A0A0A;--bg:#F4F4F4;--panel:#FFFFFF;--ink:#0A0A0A;--mute:#55555C;--line:#DADADA;--edge:#0A0A0A;--err:#C8102E;
+--orange:#E85A0C;--sky:#4FBFE0;--green:#009A44;--lime:#7CB82F;--red:#D2112D;--blue:#0059A6;--purple:#8A3F96;--pink:#E8559F;
+--stripe:linear-gradient(90deg,#E85A0C 0 12.5%,#4FBFE0 0 25%,#009A44 0 37.5%,#7CB82F 0 50%,#D2112D 0 62.5%,#0059A6 0 75%,#8A3F96 0 87.5%,#E8559F 0);
+--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M10 70 L60 20 L110 70 M10 100 L60 50 L110 100' fill='none' stroke='%23E6E6E6' stroke-width='14'/%3E%3C/svg%3E");
+--f1:"Unbounded","Arial Black",sans-serif;--f2:"Figtree","Segoe UI",system-ui,sans-serif;--u:1;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--panel:#1C1C1C;--ink:#F5F5F5;--mute:#B8B8BE;--line:#333;--edge:#6A6A6A;--err:#FF5A6E;--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M10 70 L60 20 L110 70 M10 100 L60 50 L110 100' fill='none' stroke='%231D1D1D' stroke-width='14'/%3E%3C/svg%3E")}}
+:root[data-theme="dark"]{--bg:#121212;--panel:#1C1C1C;--ink:#F5F5F5;--mute:#B8B8BE;--line:#333;--edge:#6A6A6A;--err:#FF5A6E;--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M10 70 L60 20 L110 70 M10 100 L60 50 L110 100' fill='none' stroke='%231D1D1D' stroke-width='14'/%3E%3C/svg%3E")}
+*,*::before,*::after{box-sizing:border-box}
+html{font-size:max(16px,.8334vw);-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 1rem/1.5 var(--f2);overflow-x:hidden}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:.2rem solid var(--sky);outline-offset:.125rem}
+.hide{display:none!important}
+.bar{background:#0A0A0A;color:#fff;border-bottom:1px solid #2A2A2A}
+.bar .in{max-width:74rem;margin:0 auto;padding:0 1.25rem;height:4.4rem;display:flex;align-items:center;gap:.5rem}
+.logo{display:flex;align-items:center;gap:.6rem;color:#fff;text-decoration:none;font:700 1.05rem var(--f1);margin-right:auto;white-space:nowrap}
+.mark{display:grid;grid-template-columns:repeat(2,1rem);gap:.125rem}.mark i{width:1rem;height:1rem;border-radius:.125rem}
+.bar a.bl,.bar button{background:none;border:0;color:#fff;padding:.6rem 1rem;border-radius:.5rem;cursor:pointer;text-decoration:none;font-weight:500}
+.bar a.bl:hover,.bar button:hover{background:#262626}
+.bar .ic{border:.1rem solid #4A4A4A;border-radius:50%;width:2.4rem;height:2.4rem;padding:0}
+.auth{flex:1;display:grid;place-items:center;padding:2.5rem 1rem;background:var(--bg) var(--pat);background-size:7.5rem;animation:drift 30s linear infinite}
+@keyframes drift{to{background-position:7.5rem 7.5rem}}
+/* escenario */
+.stage{--t:calc(var(--u)*4.4rem);position:relative;width:min(100%,calc(30rem + 2*var(--t)));padding:var(--t)}
+.ln{position:absolute;overflow:hidden}
+.t{left:var(--t);right:var(--t);top:0;height:var(--t)}
+.b{left:var(--t);right:var(--t);bottom:0;height:var(--t);background:linear-gradient(#12301F 50%,#1B1B1B 50%);border-radius:.5rem}
+.l{left:0;top:var(--t);bottom:var(--t);width:var(--t)}
+.r{right:0;top:var(--t);bottom:var(--t);width:var(--t);background:#1B1B1B;border-radius:.5rem}
+.t::before,.t::after{content:"";position:absolute;left:0;right:0;top:calc(50% + var(--u)*1.2rem)}
+.t::before{height:calc(var(--u)*.3rem);background:var(--ink)}
+.t::after{height:calc(var(--u)*.8rem);background:repeating-linear-gradient(90deg,var(--orange) 0 .3rem,transparent 0 1.1rem)}
+.b::before{content:"";position:absolute;left:0;right:0;top:50%;height:.15rem;background:repeating-linear-gradient(90deg,#fff 0 1rem,transparent 0 2rem);opacity:.6}
+.r::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:.15rem;background:repeating-linear-gradient(#fff 0 1rem,transparent 0 2rem);opacity:.35}
+.l::before,.l::after{content:"";position:absolute;top:0;bottom:0;width:.14rem;background:var(--ink)}
+.l::before{left:32%}.l::after{left:68%}
+.cn{position:absolute;width:var(--t);height:var(--t);background:var(--c);border-radius:.6rem;overflow:hidden}
+.cn::after{content:"";position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M12 66L50 28L88 66' fill='none' stroke='%230A0A0A' stroke-width='20'/%3E%3Cpath d='M12 66L50 28L88 66' fill='none' stroke='%23fff' stroke-width='7'/%3E%3C/svg%3E") center/75% no-repeat;animation:turn 8s cubic-bezier(.6,-.3,.3,1.3) infinite;animation-delay:var(--dl)}
+@keyframes turn{0%,20%{transform:rotate(0)}25%,45%{transform:rotate(90deg)}50%,70%{transform:rotate(180deg)}75%,95%{transform:rotate(270deg)}100%{transform:rotate(360deg)}}
+.v{position:absolute;width:calc(var(--w)*var(--u)*1rem);height:calc(var(--h)*var(--u)*1rem);animation:var(--a) var(--d) linear infinite;animation-delay:var(--dl)}
+@keyframes gx{from{left:0;transform:translateX(-100%)}to{left:100%;transform:none}}
+@keyframes gxr{from{left:100%;transform:none}to{left:0;transform:translateX(-100%)}}
+@keyframes gyd{from{top:0;transform:translateY(-100%)}to{top:100%;transform:none}}
+@keyframes gyu{from{top:100%;transform:none}to{top:0;transform:translateY(-100%)}}
+@keyframes gr{from{top:calc(var(--w)*var(--u)*-1rem)}to{top:calc(100% + var(--w)*var(--u)*.5rem)}}
+/* tarjeta */
+.card{position:relative;z-index:2;background:var(--panel);border:.125rem solid var(--edge);border-radius:1.1rem;padding:1.5rem;box-shadow:.5rem .6rem 0 var(--c,var(--orange));transition:box-shadow .3s}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border:.125rem solid var(--edge);border-radius:.8rem;overflow:hidden;margin-bottom:1.2rem}
+.tabs button{background:none;border:0;padding:.7rem;font-weight:700;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--ink);color:var(--panel)}
+h1{font:700 clamp(1.3rem,2.4vw,1.7rem)/1.15 var(--f1);letter-spacing:-.02em;margin:0 0 .3rem}
+.sub{margin:0 0 1.2rem;color:var(--mute)}
+.fld{margin-bottom:.95rem;min-width:0}
+.fld label{display:block;font-weight:600;font-size:.9rem;margin-bottom:.3rem}
+.fld input[type=text],.fld input[type=email],.fld input[type=password]{width:100%;background:var(--bg);border:.125rem solid var(--edge);border-radius:.7rem;padding:.75rem .9rem;transition:box-shadow .15s,transform .15s}
+.fld input:focus{outline:0;box-shadow:.25rem .25rem 0 var(--sky);transform:translate(-.1rem,-.1rem)}
+.fld input[aria-invalid="true"]{border-color:var(--err)}
+.er{color:var(--err);font-size:.82rem;min-height:1.1rem;margin-top:.2rem}
+.pw{position:relative}.pw input{padding-right:4.2rem!important}
+.pw button{position:absolute;right:.4rem;top:50%;translate:0 -50%;background:none;border:0;font-size:.82rem;font-weight:600;cursor:pointer;text-decoration:underline;padding:.3rem .5rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.sm{display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem;margin-top:.5rem}.sm i{height:.3rem;border-radius:.2rem;background:var(--line);transition:background .2s}
+.sl{font-size:.8rem;color:var(--mute);margin-top:.2rem}
+.chp{display:flex;flex-wrap:wrap;gap:.4rem}
+.chp button{display:flex;gap:.4rem;align-items:center;background:var(--panel);border:.1rem solid var(--line);border-radius:999px;padding:.2rem .7rem .2rem .35rem;cursor:pointer;font-size:.85rem;font-weight:600}
+.chp i{width:1rem;height:1rem;border-radius:50%;background:var(--c)}
+.chp button[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 -.2rem 0 var(--c)}
+.row{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem;font-size:.9rem}
+.row label{display:flex;gap:.45rem;align-items:center}
+.row input{accent-color:var(--blue);width:1.05rem;height:1.05rem}
+.lnk{background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;font-weight:600;font-size:inherit}
+.btn{width:100%;background:var(--ink);color:var(--panel);border:0;border-radius:.8rem;padding:.95rem;font:700 1rem var(--f1);cursor:pointer;position:relative;overflow:hidden}
+.btn::after{content:"";position:absolute;left:0;right:0;bottom:0;height:.3rem;background:var(--stripe);transform:scaleX(0);transform-origin:0 50%;transition:transform .3s}
+.btn:hover::after{transform:scaleX(1)}
+.btn:disabled{opacity:.75;cursor:progress}
+.btn[aria-busy="true"]::before{content:"";display:inline-block;width:1rem;height:1rem;border:.2rem solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;margin-right:.6rem;vertical-align:-.15rem}
+@keyframes spin{to{transform:rotate(360deg)}}
+.g{color:var(--err);font-weight:600;font-size:.9rem;margin-bottom:.8rem;min-height:0}
+.alt{text-align:center;margin:1rem 0 0;font-size:.92rem;color:var(--mute)}
+.ok{text-align:center;padding:.5rem 0}
+.ok svg{width:6rem;height:6rem;border-radius:1.2rem;margin-bottom:1rem}
+.ok a{display:inline-block;text-decoration:none;margin-top:1rem;padding:.8rem 1.6rem;width:auto}
+.stripe{height:.7rem;background:var(--stripe);background-size:30rem 100%;animation:slide 14s linear infinite}
+@keyframes slide{to{background-position-x:30rem}}
+footer{background:#0A0A0A;color:#C4C4CA;font-size:.9rem;padding:1.2rem;text-align:center}
+@media (max-width:600px){:root{--u:.55}.card{padding:1.1rem}.two{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<g id="mc"><rect x="2" y="3" width="76" height="33" rx="7" fill="#E85A0C"/><path d="M8 10h16v12H8zM30 10h16v12H30zM52 10h16v12H52z" fill="#4FBFE0"/><rect x="2" y="26" width="76" height="4" fill="#0A0A0A"/><circle cx="18" cy="38" r="5" fill="#0A0A0A"/><circle cx="62" cy="38" r="5" fill="#0A0A0A"/></g>
+<g id="metro"><use href="#mc"/><use href="#mc" x="80"/><use href="#mc" x="160"/><rect x="232" y="20" width="6" height="6" fill="#fff"/></g>
+<g id="mb"><rect x="2" y="3" width="64" height="30" rx="6" fill="#D2112D"/><rect x="72" y="3" width="66" height="30" rx="6" fill="#D2112D"/><rect x="64" y="8" width="10" height="22" fill="#0A0A0A"/><path d="M8 9h12v11H8zM26 9h12v11H26zM44 9h12v11H44zM80 9h12v11H80zM98 9h12v11H98zM116 9h16v11h-16z" fill="#4FBFE0"/><rect x="2" y="24" width="136" height="3" fill="#fff"/><g fill="#0A0A0A" stroke="#888" stroke-width="1.5"><circle cx="20" cy="35" r="5"/><circle cx="50" cy="35" r="5"/><circle cx="90" cy="35" r="5"/><circle cx="120" cy="35" r="5"/></g></g>
+<g id="cb"><path d="M3 32V12Q3 5 10 5H46Q53 5 58 14L66 22V32Z" fill="#009A44"/><path d="M9 10h14v10H9zM27 10h14v10H27zM45 10h6l6 10H45z" fill="#4FBFE0"/><rect x="3" y="24" width="63" height="3" fill="#fff"/><g fill="#0A0A0A" stroke="#888" stroke-width="1.5"><circle cx="18" cy="33" r="6"/><circle cx="52" cy="33" r="6"/></g></g>
+<g id="trole"><path d="M44 12L12 1M52 12L20 1" stroke="#fff" stroke-width="2.5"/><rect x="2" y="12" width="104" height="26" rx="6" fill="#0059A6"/><path d="M8 17h14v10H8zM28 17h14v10H28zM48 17h14v10H48zM68 17h14v10H68zM88 17h14v10H88z" fill="#4FBFE0"/><rect x="2" y="30" width="104" height="3" fill="#fff"/><g fill="#0A0A0A" stroke="#888" stroke-width="1.5"><circle cx="22" cy="39" r="5"/><circle cx="84" cy="39" r="5"/></g></g>
+<g id="cabin"><path d="M20 0V12" stroke="#0A0A0A" stroke-width="2.5"/><rect x="2" y="12" width="36" height="30" rx="8" fill="#4FBFE0"/><path d="M8 18h10v14H8zM22 18h10v14H22z" fill="#fff"/><rect x="2" y="36" width="36" height="6" fill="#0A0A0A"/></g>
+<g id="bike"><g fill="none" stroke="#F5F5F5" stroke-width="3"><circle cx="14" cy="28" r="9"/><circle cx="46" cy="28" r="9"/></g><path d="M14 28L28 28L22 14H12M28 28L40 14M40 14L46 28M36 14h8" fill="none" stroke="#0059A6" stroke-width="3.5"/><circle cx="26" cy="5" r="4" fill="#E8559F"/><path d="M26 10L30 20L38 14" fill="none" stroke="#E8559F" stroke-width="4"/></g>
+</defs></svg>
+
+<header class="bar"><div class="in">
+  <a class="logo" href="{% url 'core:login' %}" aria-label="Movilidad CDMX, ir al inicio"><span class="mark"><i style="background:#E85A0C"></i><i style="background:#4FBFE0"></i><i style="background:#009A44"></i><i style="background:#D2112D"></i></span>MOVILIDAD CDMX</a>
+  <a class="bl" href="{% url 'core:login' %}">Volver al inicio</a>
+  <button class="ic" id="th" type="button" aria-label="Cambiar tema" title="Cambiar tema">◐</button>
+</div></header>
+
+<main class="auth">
+  <div class="stage" id="stage">
+    <div class="cn" style="left:0;top:0;--c:#4FBFE0;--dl:0s" aria-hidden="true"></div>
+    <div class="cn" style="right:0;top:0;--c:#E85A0C;--dl:-2s" aria-hidden="true"></div>
+    <div class="cn" style="left:0;bottom:0;--c:#009A44;--dl:-4s" aria-hidden="true"></div>
+    <div class="cn" style="right:0;bottom:0;--c:#7CB82F;--dl:-6s" aria-hidden="true"></div>
+    <div class="ln t" id="ln-t" aria-hidden="true"></div>
+    <div class="ln b" id="ln-b" aria-hidden="true"></div>
+    <div class="ln l" id="ln-l" aria-hidden="true"></div>
+    <div class="ln r" id="ln-r" aria-hidden="true"></div>
+
+    <section class="card" id="card" aria-live="polite">
+      <div id="hd">
+        <div class="tabs" role="tablist" aria-label="Acceso">
+          <button type="button" role="tab" id="tb-login" aria-selected="true">Iniciar sesión</button>
+          <button type="button" role="tab" id="tb-registro" aria-selected="false">Crear cuenta</button>
+        </div>
+        <h1 id="ttl">Bienvenido a bordo</h1>
+        <p class="sub" id="sub">Inicia sesión para continuar tu viaje.</p>
+      </div>
+
+      <!-- LOGIN -->
+      <form id="fl" data-kind="login" novalidate>
+        <div class="fld"><label for="l-user">Nombre de usuario</label><input type="text" id="l-user" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Tu nombre de usuario" aria-describedby="l-user-e"><div class="er" id="l-user-e"></div></div>
+        <div class="fld"><label for="l-pass">Contraseña</label><div class="pw"><input type="password" id="l-pass" name="password" autocomplete="current-password" placeholder="Tu contraseña" aria-describedby="l-pass-e"><button type="button" class="eye" data-for="l-pass">Ver</button></div><div class="er" id="l-pass-e"></div></div>
+        <div class="row" style="justify-content:flex-end"><button type="button" class="lnk" id="forgot">¿Olvidaste tu contraseña?</button></div>
+        <div class="g" id="l-g" role="alert"></div>
+        <button class="btn" type="submit">Iniciar sesión</button>
+      </form>
+
+      <!-- REGISTRO -->
+      <form id="fr" data-kind="register" class="hide" novalidate>
+        <div class="two">
+          <div class="fld"><label for="r-nom">Nombre(s)</label><input type="text" id="r-nom" name="nombre" autocomplete="given-name" aria-describedby="r-nom-e"><div class="er" id="r-nom-e"></div></div>
+          <div class="fld"><label for="r-ape">Apellidos</label><input type="text" id="r-ape" name="apellidos" autocomplete="family-name" aria-describedby="r-ape-e"><div class="er" id="r-ape-e"></div></div>
+        </div>
+        <div class="fld"><label for="r-user">Nombre de usuario</label><input type="text" id="r-user" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. maria.lopez" aria-describedby="r-user-e"><div class="er" id="r-user-e"></div></div>
+        <div class="fld"><label for="r-pass">Contraseña</label><div class="pw"><input type="password" id="r-pass" name="password" autocomplete="new-password" aria-describedby="r-pass-e"><button type="button" class="eye" data-for="r-pass">Ver</button></div><div class="sm" id="sm"><i></i><i></i><i></i><i></i></div><div class="sl" id="sl">Mínimo 8 caracteres, con letras y números.</div><div class="er" id="r-pass-e"></div></div>
+        <div class="fld"><label for="r-pass2">Confirmar contraseña</label><div class="pw"><input type="password" id="r-pass2" autocomplete="new-password" aria-describedby="r-pass2-e"><button type="button" class="eye" data-for="r-pass2">Ver</button></div><div class="er" id="r-pass2-e"></div></div>
+        <div class="fld"><label id="mlb">¿Qué medios usas más? (opcional)</label><div class="chp" id="chp" role="group" aria-labelledby="mlb"></div></div>
+        <div class="row"><label><input type="checkbox" id="r-terms" name="terminos">Acepto los términos y el aviso de privacidad</label></div>
+        <div class="er" id="r-terms-e" style="margin:-.6rem 0 .6rem"></div>
+        <div class="g" id="r-g" role="alert"></div>
+        <button class="btn" type="submit">Crear cuenta</button>
+        <p class="alt">¿Ya tienes cuenta? <button type="button" class="lnk" data-go="login">Inicia sesión</button></p>
+      </form>
+
+      <div class="ok hide" id="ok">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#009A44"/><path d="M12 66L50 28L88 66" fill="none" stroke="#0A0A0A" stroke-width="20"/><path d="M12 66L50 28L88 66" fill="none" stroke="#fff" stroke-width="7"/></svg>
+        <h1 id="ok-t">¡Listo!</h1><p class="sub" id="ok-s"></p>
+        <a class="btn" id="ok-go" href="{% url 'core:redirigir' %}">Ir al panel</a>
+      </div>
+    </section>
+  </div>
+</main>
+<div class="stripe" aria-hidden="true"></div>
+<footer>Movilidad CDMX · Acceso al sistema integrado de transporte de la Ciudad de México</footer>
+
+<script>
+var CONFIG={MOCK:false,DELAY:900,API:{login:"{% url 'core:api_login' %}",register:"{% url 'core:api_register' %}"}};
+var CSRF_TOKEN="{{ csrf_token }}";
+var REDIRECT_DEFAULT="{% url 'core:redirigir' %}";
+
+var $=function(i){return document.getElementById(i)};
+var R=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---- animaciones de transporte ---- */
+var CM='margin-left:calc(var(--w)*var(--u)*-.5rem);';
+function V(id,W,H,w,h,a,d,dl,st,fl){return '<svg class="v" viewBox="0 0 '+W+' '+H+'" style="--w:'+w+';--h:'+h+';--a:'+a+';--d:'+d+'s;--dl:'+dl+'s;'+st+'"><use href="#'+id+'"'+(fl?' transform="matrix(-1 0 0 1 '+W+' 0)"':'')+'/></svg>'}
+var Y='top:50%;translate:0 -50%;left:8%;';
+$('ln-t').innerHTML=V('metro',240,44,13,2.4,'gx',22,0,Y)+V('metro',240,44,13,2.4,'gx',22,-11,Y);
+$('ln-b').innerHTML=V('bike',60,40,3,2,'gx',18,0,'top:26%;translate:0 -50%;left:20%')+V('bike',60,40,3,2,'gx',18,-9,'top:26%;translate:0 -50%;left:60%')+V('mb',140,40,7,2,'gxr',18,0,'top:75%;translate:0 -50%;left:40%',1)+V('cb',70,40,3.5,2,'gxr',18,-9,'top:75%;translate:0 -50%;left:80%',1);
+$('ln-l').innerHTML=V('cabin',40,44,1.8,2,'gyd',12,0,'left:32%;top:20%;'+CM)+V('cabin',40,44,1.8,2,'gyu',12,-4,'left:68%;top:60%;'+CM);
+$('ln-r').innerHTML=V('trole',110,46,5.6,2.35,'gr',16,0,'left:50%;top:15%;rotate:90deg;'+CM)+V('trole',110,46,5.6,2.35,'gr',16,-8,'left:50%;top:60%;rotate:90deg;'+CM);
+
+/* ---- vistas ---- */
+var TXT={login:['Bienvenido a bordo','Inicia sesión para continuar tu viaje.','#E85A0C'],registro:['Súbete al sistema','Crea tu cuenta en menos de un minuto.','#0059A6']};
+function view(v){v=v==='registro'?'registro':'login';var t=TXT[v];
+ $('fl').classList.toggle('hide',v!=='login');$('fr').classList.toggle('hide',v!=='registro');$('ok').classList.add('hide');$('hd').classList.remove('hide');
+ $('tb-login').setAttribute('aria-selected',v==='login');$('tb-registro').setAttribute('aria-selected',v==='registro');
+ $('ttl').textContent=t[0];$('sub').textContent=t[1];$('card').style.setProperty('--c',t[2]);
+ document.title=(v==='login'?'Iniciar sesión':'Crear cuenta')+' · Movilidad CDMX'}
+function go(v){if(location.hash==='#'+v)view(v);else location.hash=v}
+$('tb-login').onclick=function(){go('login')};$('tb-registro').onclick=function(){go('registro')};
+document.querySelectorAll('[data-go]').forEach(function(b){b.onclick=function(){go(b.dataset.go)}});
+addEventListener('hashchange',function(){view(location.hash.slice(1))});view(location.hash.slice(1));
+
+/* ---- utilidades de formulario ---- */
+document.querySelectorAll('.eye').forEach(function(b){b.onclick=function(){var i=$(b.dataset.for),s=i.type==='password';i.type=s?'text':'password';b.textContent=s?'Ocultar':'Ver';b.setAttribute('aria-label',s?'Ocultar contraseña':'Mostrar contraseña')}});
+var MD=[['Metro','#E85A0C'],['Cablebús','#4FBFE0'],['Ecobici','#009A44'],['RTP','#7CB82F'],['Metrobús','#D2112D'],['Trolebús','#0059A6'],['Tren ligero','#8A3F96']];
+$('chp').innerHTML=MD.map(function(m){return '<button type="button" aria-pressed="false" style="--c:'+m[1]+'"><i></i>'+m[0]+'</button>'}).join('');
+document.querySelectorAll('#chp button').forEach(function(b){b.onclick=function(){b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')}});
+var SC=['#D2112D','#E85A0C','#7CB82F','#009A44'],SL=['Muy débil','Débil','Buena','Excelente'];
+$('r-pass').addEventListener('input',function(){var v=this.value,s=(v.length>=8)+(/[a-z]/.test(v)&&/[A-Z]/.test(v))+/\d/.test(v)+/[^\w\s]/.test(v);
+ [].forEach.call($('sm').children,function(e,k){e.style.background=v&&k<Math.max(s,1)?SC[Math.max(s,1)-1]:''});
+ $('sl').textContent=v?SL[Math.max(s,1)-1]:'Mínimo 8 caracteres, con letras y números.'});
+$('forgot').onclick=function(){$('l-g').textContent='Contacta al administrador del sistema en /admin/ para restablecer tu contraseña.'};
+
+/* ---- validación ---- */
+var US=/^[A-Za-z0-9._-]{3,20}$/,usr=function(v){return US.test(v.trim())||'Usa de 3 a 20 caracteres: letras, números, punto, guion o guion bajo.'},req=function(m){return function(v){return v.trim()!==''||m}};
+var RULES={'l-user':req('Escribe tu nombre de usuario.'),'l-pass':req('Escribe tu contraseña.'),'r-nom':req('Escribe tu nombre.'),'r-ape':req('Escribe tus apellidos.'),'r-user':usr,
+ 'r-pass':function(v){return (v.length>=8&&/\d/.test(v)&&/[a-zA-Z]/.test(v))||'Mínimo 8 caracteres, con letras y números.'},
+ 'r-pass2':function(v){return v===$('r-pass').value||'Las contraseñas no coinciden.'}};
+function mark(i,m){i.setAttribute('aria-invalid',m!==true);$(i.id+'-e').textContent=m===true?'':m}
+Object.keys(RULES).forEach(function(id){var i=$(id);i.addEventListener('blur',function(){if(i.value)mark(i,RULES[id](i.value))});i.addEventListener('input',function(){if(i.getAttribute('aria-invalid')==='true')mark(i,RULES[id](i.value))})});
+function valid(f){var first=null;f.querySelectorAll('input').forEach(function(i){var r=RULES[i.id];if(!r)return;var m=r(i.value);mark(i,m);if(m!==true&&!first)first=i});
+ if(f.id==='fr'){var t=$('r-terms'),ok=t.checked;$('r-terms-e').textContent=ok?'':'Debes aceptar para continuar.';if(!ok&&!first)first=t}
+ if(first){first.focus();return false}return true}
+
+/* ---- envío ---- */
+function send(kind,data,btn,g){btn.setAttribute('aria-busy','true');btn.disabled=true;g.textContent='';
+ var p=CONFIG.MOCK?new Promise(function(r){setTimeout(function(){r({ok:true,nombre:data.nombre||data.usuario})},CONFIG.DELAY)}):
+  fetch(CONFIG.API[kind],{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':CSRF_TOKEN},credentials:'include',body:JSON.stringify(data)}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){j.ok=r.ok;return j})});
+ p.then(function(j){if(j.ok){done(kind,j,data)}else g.textContent=j.message||'No pudimos completar la solicitud. Intenta de nuevo.'})
+  .catch(function(){g.textContent='No hay conexión con el servidor.'})
+  .then(function(){btn.removeAttribute('aria-busy');btn.disabled=false})}
+function done(kind,j,data){document.dispatchEvent(new CustomEvent('auth:success',{detail:{kind:kind,user:j}}));
+ $('fl').classList.add('hide');$('fr').classList.add('hide');$('hd').classList.add('hide');$('ok').classList.remove('hide');
+ $('ok-t').textContent=kind==='login'?'¡Bienvenido de vuelta!':'¡Cuenta creada!';
+ $('ok-s').textContent='Hola, '+(j.nombre||data.usuario)+'. Ya puedes viajar por todo el sistema.';
+ var dest=j.redirect||REDIRECT_DEFAULT;
+ $('ok-go').setAttribute('href',dest);
+ setTimeout(function(){window.location.href=dest},650)}
+$('fl').addEventListener('submit',function(e){e.preventDefault();if(!valid(this))return;
+ send('login',{usuario:$('l-user').value.trim(),password:$('l-pass').value},this.querySelector('.btn'),$('l-g'))});
+$('fr').addEventListener('submit',function(e){e.preventDefault();if(!valid(this))return;
+ var m=[].map.call(document.querySelectorAll('#chp button[aria-pressed="true"]'),function(b){return b.textContent});
+ send('register',{nombre:$('r-nom').value.trim(),apellidos:$('r-ape').value.trim(),usuario:$('r-user').value.trim(),password:$('r-pass').value,medios:m,terminos:true},this.querySelector('.btn'),$('r-g'))});
+
+$('th').onclick=function(){var r=document.documentElement,d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;var next=d?'light':'dark';r.dataset.theme=next;localStorage.setItem('movilidad_theme',next)};
+</script>
+</body>
+</html>
