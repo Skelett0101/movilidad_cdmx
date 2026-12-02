@@ -45,7 +45,7 @@
       {% for s in sistemas %}
       <button type="button" class="au-sis" data-clave="{{ s.clave }}" data-nombre="{{ s.nombre }}" style="--sis:{{ s.color }}">
         <span class="au-ico">
-          <img src="{{ s.logo }}" alt="Logotipo de {{ s.nombre }}" width="40" height="40" loading="lazy" onerror="this.classList.add('roto')">
+          <img src="{{ s.logo }}" alt="Logotipo de {{ s.nombre }}" width="40" height="40" onerror="this.classList.add('roto')">
           <b aria-hidden="true">{{ s.ini }}</b>
         </span>
         <span class="au-sis-nombre">{{ s.nombre }}</span>

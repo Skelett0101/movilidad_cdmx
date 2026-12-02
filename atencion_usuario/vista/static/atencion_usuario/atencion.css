@@ -49,10 +49,11 @@
 .au-ico img{position:relative;z-index:1;width:1.55rem;height:1.55rem;object-fit:contain;display:block}
 .au-ico img.roto{display:none}
 .au-ico b{
-  position:absolute;inset:0;display:grid;place-items:center;
+  position:absolute;inset:0;display:none;place-items:center;
   background:var(--sis);color:#fff;border-radius:50%;
   font:700 .58rem/1 var(--f1);letter-spacing:.01em;
 }
+.au-ico:has(img.roto) b{display:grid}
 
 /* 2 · Pasos (datos / evidencia) + botón de mapa */
 .au-pasos{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin:1rem 0 .9rem;padding-bottom:.7rem;border-bottom:1px solid var(--linea)}
