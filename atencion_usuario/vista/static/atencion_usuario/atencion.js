@@ -153,6 +153,9 @@
 
   /* ---------- Revisión del reporte ---------- */
   var form = document.getElementById('au-form');
+  var urlEnvio = form.dataset.url;
+  var csrf = form.querySelector('[name="csrfmiddlewaretoken"]');
+  var botonEnviar = form.querySelector('.au-enviar');
   var nota = document.getElementById('au-nota');
   var resumen = document.getElementById('au-resumen');
   var resumenLista = document.getElementById('au-resumen-lista');
@@ -194,22 +197,58 @@
       return;
     }
 
-    marcarNota('');
-    resumenLista.innerHTML = '';
-    fila('Sistema', document.getElementById('au-sistema').value);
-    fila('Tipo', document.getElementById('tipo').value);
-    fila('Estación', estacion);
-    fila('Hechos', descripcion);
+    /* El reporte se manda como JSON al departamento de Seguridad y jurídico. */
+    botonEnviar.disabled = true;
+    marcarNota('Enviando el reporte…');
 
-    var referencias = document.getElementById('referencias').value.trim();
-    if (referencias) fila('Referencias', referencias);
+    fetch(urlEnvio, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrf ? csrf.value : ''
+      },
+      body: JSON.stringify({
+        sistema: sistema,
+        tipo: document.getElementById('tipo').value,
+        descripcion: descripcion,
+        estacion: estacion,
+        referencias: document.getElementById('referencias').value.trim(),
+        evidencia: archivos.map(function (archivo) { return archivo.name; })
+      })
+    })
+      .then(function (respuesta) {
+        return respuesta.json().catch(function () { return {}; });
+      })
+      .then(function (datos) {
+        if (!datos.ok) {
+          marcarNota(datos.mensaje || 'No se pudo enviar el reporte. Intenta de nuevo.');
+          return;
+        }
 
-    fila('Evidencia', archivos.length === 0
-      ? 'Sin imágenes'
-      : archivos.length + (archivos.length === 1 ? ' imagen adjunta' : ' imágenes adjuntas'));
+        resumenLista.innerHTML = '';
+        fila('Sistema', document.getElementById('au-sistema').value);
+        fila('Tipo', document.getElementById('tipo').value);
+        fila('Estación', estacion);
+        fila('Hechos', descripcion);
 
-    resumen.hidden = false;
-    resumen.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        var referencias = document.getElementById('referencias').value.trim();
+        if (referencias) fila('Referencias', referencias);
+
+        fila('Evidencia', archivos.length === 0
+          ? 'Sin imágenes'
+          : archivos.length + (archivos.length === 1 ? ' imagen adjunta' : ' imágenes adjuntas'));
+        fila('Enviado a', datos.destino + ' · folio ' + datos.folio);
+
+        resumen.hidden = false;
+        resumen.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        marcarNota(datos.mensaje + ' Folio ' + datos.folio + '.');
+      })
+      .catch(function () {
+        marcarNota('No se pudo enviar el reporte. Revisa tu conexión e intenta de nuevo.');
+      })
+      .then(function () {
+        botonEnviar.disabled = false;
+      });
   });
 
   document.getElementById('au-resumen-cerrar').addEventListener('click', function () {

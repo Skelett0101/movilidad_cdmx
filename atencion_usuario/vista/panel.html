@@ -54,7 +54,8 @@
     </div>
   </div>
 
-  <form class="au-form" id="au-form" novalidate>
+  <form class="au-form" id="au-form" data-url="{% url 'atencion_usuario:enviar_reporte' %}" novalidate>
+    {% csrf_token %}
 
     <div class="au-pasos" role="tablist" aria-label="Pasos del reporte">
       <button type="button" role="tab" class="au-paso activo" id="tab-datos" aria-selected="true" aria-controls="vista-datos" data-vista="datos">1 · Datos del reporte</button>
@@ -122,12 +123,12 @@
         </div>
 
         <div class="au-thumbs" id="au-thumbs"></div>
-        <p class="au-ayuda au-limite">Hasta 6 imágenes. Se muestran solo en esta sesión y no se guardan en el servidor.</p>
+        <p class="au-ayuda au-limite">Hasta 6 imágenes. El reporte se envía con los nombres de los archivos; las fotos se muestran solo en esta sesión.</p>
       </div>
     </div>
 
     <div class="au-pie">
-      <button type="submit" class="btn-c au-enviar">Revisar reporte</button>
+      <button type="submit" class="btn-c au-enviar">Revisar y enviar reporte</button>
       <span class="au-nota" id="au-nota" role="status" aria-live="polite"></span>
     </div>
   </form>

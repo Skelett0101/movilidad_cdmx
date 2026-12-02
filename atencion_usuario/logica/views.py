@@ -1,8 +1,14 @@
 """LÓGICA de Atención al usuario: aquí van las vistas (consultas, formularios, reglas).
 La pantalla (HTML) va en la carpeta ../vista/"""
+import json
 from urllib.parse import quote
 
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
+
+from core import notificaciones
 from core.decorators import rol_requerido
+from core.departamentos import DEPARTAMENTOS
 from core.views import panel_depto
 
 # Los logotipos y el mapa se traen de internet (Wikimedia Commons), así el
@@ -104,11 +110,64 @@ SISTEMAS = [
 # Mapa de la red (imagen que se abre desde el icono con forma de mapa).
 MAPA_RED = _mapa('Mapa STC Metro Movilidad Integrada2024.jpg')
 
+# Tipos de atención que acepta el reporte.
+TIPOS = ('Queja', 'Duda', 'Asesoría', 'Urgencia')
+
 
 @rol_requerido('atencion')
 def panel(request):
-    # Para enviar una notificación a otro departamento:
-    #   from core.notificaciones import enviar
-    #   enviar('atencion', 'flota', 'Asunto', {'clave': 'valor'})
     extra = {'sistemas': SISTEMAS, 'mapa_red': MAPA_RED}
     return panel_depto(request, 'atencion', 'atencion_usuario/vista/panel.html', extra)
+
+
+@rol_requerido('atencion')
+@require_POST
+def enviar_reporte(request):
+    """Manda el reporte revisado a Seguridad y jurídico como notificación JSON.
+
+    El mensaje queda en notificaciones/seguridad/<fecha>_atencion_a_seguridad_<id>.json
+    y aparece en la bandeja del departamento de destino.
+    """
+    try:
+        datos = json.loads(request.body.decode('utf-8') or '{}')
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({'ok': False, 'mensaje': 'Solicitud inválida.'}, status=400)
+
+    clave = (datos.get('sistema') or '').strip()
+    sistema = next((s for s in SISTEMAS if s['clave'] == clave), None)
+    tipo = (datos.get('tipo') or '').strip()
+    descripcion = (datos.get('descripcion') or '').strip()
+    estacion = (datos.get('estacion') or '').strip()
+    referencias = (datos.get('referencias') or '').strip()
+    evidencia = [str(nombre).strip() for nombre in (datos.get('evidencia') or []) if str(nombre).strip()][:6]
+
+    if sistema is None:
+        return JsonResponse({'ok': False, 'mensaje': 'Elige el sistema de transporte.'}, status=400)
+    if tipo not in TIPOS:
+        return JsonResponse({'ok': False, 'mensaje': 'Elige el tipo de atención.'}, status=400)
+    if len(descripcion) < 10:
+        return JsonResponse({'ok': False, 'mensaje': 'Describe los hechos con al menos 10 caracteres.'}, status=400)
+    if not estacion:
+        return JsonResponse({'ok': False, 'mensaje': 'Escribe la estación o el punto de referencia.'}, status=400)
+
+    destino = DEPARTAMENTOS['seguridad']
+    mensaje = notificaciones.enviar(
+        'atencion', 'seguridad',
+        f'Reporte de {tipo.lower()} · {sistema["nombre"]} · {estacion}',
+        {
+            'sistema': sistema['nombre'],
+            'sistema_clave': sistema['clave'],
+            'tipo': tipo,
+            'estacion': estacion,
+            'descripcion': descripcion,
+            'referencias': referencias,
+            'evidencia': {'cantidad': len(evidencia), 'archivos': evidencia},
+            'reportado_por': request.user.get_full_name() or request.user.username,
+        },
+    )
+    return JsonResponse({
+        'ok': True,
+        'folio': mensaje['id'],
+        'destino': destino['nombre'],
+        'mensaje': f'Reporte enviado a {destino["nombre"]}.',
+    })
