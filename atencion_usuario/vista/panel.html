@@ -1,7 +1,19 @@
-{% extends 'core/panel.html' %}
+{% extends 'core/base.html' %}
 {% load static %}
 
-{% block contenido_depto %}
+{% block title %}{{ depto.nombre }} · Movilidad CDMX{% endblock %}
+
+{% block content %}
+<div class="dh" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <div class="wrap">
+    <h1>{{ depto.nombre }}</h1>
+    <p>{{ depto.descripcion }}</p>
+  </div>
+</div>
+
+<div class="wrap au-pagina" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  {% if messages %}{% for m in messages %}<div class="aviso {{ m.tags }}">{{ m }}</div>{% endfor %}{% endif %}
+
 <section class="au" id="au">
 
   <div class="au-cab">
@@ -144,6 +156,10 @@
   {% for estacion in s.estaciones %}<option value="{{ estacion }}">{% endfor %}
 </datalist>
 {% endfor %}
+
+</section>
+
+</div>
 
 <link rel="stylesheet" href="{% static 'atencion_usuario/atencion.css' %}">
 <script src="{% static 'atencion_usuario/atencion.js' %}" defer></script>

@@ -1,10 +1,15 @@
 /* Atención al usuario · estilos del módulo (todo vive dentro de .au) */
+.au-pagina{padding-top:1.4rem;padding-bottom:3rem}
+.au-pagina > .au{
+  background:var(--papel);border:1px solid var(--linea);border-radius:12px;
+  padding:1.2rem 1.3rem;margin-top:.6rem;
+}
 .au{--sis:#4FBFE0;color:var(--texto)}
 .au *{box-sizing:border-box}
 
 .au-cab{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem;margin-bottom:1rem}
 .au-cab h2{margin:0;font-size:1.15rem}
-.au-cab p{margin:0;font-size:.84rem}
+.au-cab p{margin:0;font-size:.84rem;color:var(--suave)}
 
 /* 1 · Selector desplegable de transportes */
 .au-selector{position:relative}
@@ -78,7 +83,7 @@
 
 /* Vista de datos */
 .au-vista[hidden]{display:none}
-.au-ayuda{font-size:.8rem;margin:.2rem 0 .6rem}
+.au-ayuda{font-size:.8rem;margin:.2rem 0 .6rem;color:var(--suave)}
 .au-limite{margin-top:.6rem;font-size:.76rem}
 
 /* Vista de evidencia */
