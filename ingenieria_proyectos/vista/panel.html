@@ -1,5 +1,1095 @@
 {% extends 'core/panel.html' %}
+{% comment %}
+  ingenieria_proyectos/vista/panel_ingenieria.html  ·  rol: ingenieria
+
+  Contexto opcional que la vista puede entregar (todo tiene respaldo vacío/demo):
+    rutas                  -> lista de rutas (JSON-serializable) para el mapa
+                              [{id, sistema, nombre, color, ext, ext_dest,
+                                estaciones:[{n, lat, lng, fuera}]}]
+    personal_flotas        -> [{id, nombre, puesto, unidad, presente}]
+    reportes_mantenimiento -> [{id, tipo('vias'|'flotas'), estacion, linea,
+                                estado('en_proceso'|'resuelto'|'finalizado'),
+                                motivo, observaciones, fecha, aviso_leido,
+                                historial:[{estado, fecha, usuario, nota}]}]
+                              (lista de dicts: se serializa con json_script.
+                               Agrega ?demo=1 a la URL para ver datos de ejemplo)
+
+  Acciones POST (campo "accion") que la vista debe atender:
+    mantenimiento | rh | trafico | ruta_alterna | aviso_visto
+{% endcomment %}
 
 {% block contenido_depto %}
-  <p>Aquí va la pantalla de Ingeniería y proyectos. Edita este archivo.</p>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+/* ===== Ingeniería de Proyectos · estilos complementarios (solo variables del sistema) ===== */
+.ip{--ip-r:.6rem;margin-bottom:1.25rem}
+.ip *{min-width:0}
+.ip-top{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-bottom:.9rem}
+.ip-excl{
+  display:inline-flex;align-items:center;gap:.5rem;
+  padding:.4rem .8rem;border:2px solid var(--c);border-radius:999px;
+  font:600 .78rem var(--f1);letter-spacing:.02em;color:var(--ink);background:var(--panel);
+}
+.ip-excl i{width:.6rem;height:.6rem;border-radius:50%;background:var(--c);display:inline-block}
+.ip-spacer{flex:1}
+
+/* Botón de avisos */
+.ip-bell{
+  position:relative;display:inline-flex;align-items:center;gap:.5rem;cursor:pointer;
+  padding:.5rem .9rem;border:2px solid var(--edge);border-radius:var(--ip-r);
+  background:var(--panel);color:var(--ink);font:600 .88rem var(--f2);
+}
+.ip-bell:hover{border-color:var(--c)}
+.ip-bell svg{width:1.15rem;height:1.15rem;flex:none}
+.ip-bell .ip-count{
+  min-width:1.35rem;height:1.35rem;padding:0 .35rem;border-radius:999px;
+  background:#D2112D;color:#fff;font:700 .72rem/1.35rem var(--f2);text-align:center;
+}
+.ip-bell .ip-count[hidden]{display:none}
+.ip-bell.tiene{animation:ip-pulso 2.2s ease-in-out infinite}
+@keyframes ip-pulso{0%,100%{box-shadow:0 0 0 0 rgba(210,17,45,.45)}50%{box-shadow:0 0 0 .45rem rgba(210,17,45,0)}}
+
+/* Pestañas */
+.ip-tabs{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.35rem;margin-bottom:1rem;border-bottom:2px solid var(--line);scrollbar-width:thin}
+.ip-tab{
+  flex:none;cursor:pointer;white-space:nowrap;
+  padding:.55rem .95rem;border:2px solid var(--line);border-radius:var(--ip-r);
+  background:var(--panel);color:var(--ink);font:600 .86rem var(--f2);
+}
+.ip-tab:hover{border-color:var(--c)}
+.ip-tab[aria-selected="true"]{background:var(--c);color:var(--on);border-color:var(--c)}
+.ip-view[hidden]{display:none}
+
+/* Campos */
+.ip label{display:block;margin:.7rem 0 .25rem;font-weight:600;font-size:.88rem}
+.ip .req::after{content:" *";color:#D2112D}
+.ip input:not([type=checkbox]):not([type=radio]),.ip select,.ip textarea{
+  width:100%;padding:.55rem .7rem;border:1.5px solid var(--line);border-radius:.5rem;
+  background:var(--panel);color:var(--ink);font:400 .95rem var(--f2);
+}
+.ip textarea{resize:vertical}
+.ip input:focus,.ip select:focus,.ip textarea:focus{border-color:var(--c)}
+.ip-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:0 1rem}
+.ip-help{display:block;margin-top:.25rem;font-size:.8rem;color:var(--mute)}
+.ip-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1rem}
+.ip-resp{margin-top:.9rem}
+.ip-resp:empty{display:none}
+.ip h2{font-family:var(--f1)}
+.ip .ip-lead{color:var(--mute);margin:.2rem 0 .9rem}
+
+/* Mapa */
+#v-mapa{container-type:inline-size}
+.ip-mapa-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+.ip-col-mapa{order:-1;min-width:0}
+.ip-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:0 1rem;align-items:start}
+.ip-map{height:clamp(34rem,80dvh,64rem);border:2px solid var(--edge);border-radius:var(--ip-r);overflow:hidden;background:var(--panel);position:relative;z-index:0}
+.ip-maptools{display:flex;justify-content:flex-end;margin-bottom:.5rem}
+@container (min-width:64rem){
+  .ip-mapa-grid{grid-template-columns:minmax(0,19rem) minmax(0,1fr)}
+  .ip-col-mapa{order:0}
+  .ip-side{grid-template-columns:minmax(0,1fr)}
+}
+/* Vista ampliada: el mapa ocupa toda la ventana junto con sus controles */
+#v-mapa.ip-full{position:fixed;inset:0;z-index:80;overflow:auto;background:var(--bg);padding:.75rem 1rem}
+#v-mapa.ip-full .ip-mapa-grid{grid-template-columns:minmax(0,20rem) minmax(0,1fr)}
+#v-mapa.ip-full .ip-col-mapa{order:0}
+#v-mapa.ip-full .ip-side{grid-template-columns:minmax(0,1fr)}
+#v-mapa.ip-full .ip-map{height:calc(100dvh - 5.5rem)}
+.ip-map-msg{padding:1.5rem;color:var(--mute)}
+:root[data-theme="dark"] .ip-map .leaflet-tile-pane{filter:invert(.92) hue-rotate(180deg) brightness(.92) contrast(.9)}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .ip-map .leaflet-tile-pane{filter:invert(.92) hue-rotate(180deg) brightness(.92) contrast(.9)}
+}
+.ip-chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0 .6rem}
+.ip-chip{
+  display:inline-flex;align-items:center;gap:.35rem;cursor:pointer;
+  padding:.3rem .65rem;border:1.5px solid var(--line);border-radius:999px;
+  background:var(--panel);color:var(--ink);font:500 .8rem var(--f2);
+}
+.ip-chip[aria-pressed="true"]{background:var(--c);color:var(--on);border-color:var(--c)}
+.ip-chip small{opacity:.75}
+.ip-chip[disabled]{opacity:.45;cursor:not-allowed}
+.ip-lineas{max-height:13rem;overflow:auto;border:1.5px solid var(--line);border-radius:.5rem;padding:.3rem .5rem;background:var(--panel)}
+.ip-lineas label{display:flex;align-items:center;gap:.5rem;margin:.2rem 0;font-weight:500;font-size:.84rem}
+.ip-lineas input{width:auto}
+.ip-sw{width:.9rem;height:.9rem;border-radius:.2rem;flex:none;border:1px solid rgba(0,0,0,.25)}
+.ip-tag-ext{
+  display:inline-block;padding:.05rem .45rem;border-radius:999px;margin-left:.25rem;
+  font:700 .66rem var(--f2);letter-spacing:.03em;text-transform:uppercase;
+  background:#E85A0C;color:#fff;white-space:nowrap;
+}
+.ip-afect{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.3rem}
+.ip-afect span{
+  display:inline-flex;align-items:center;gap:.3rem;padding:.2rem .5rem;border-radius:.4rem;
+  background:rgba(210,17,45,.12);border:1px solid rgba(210,17,45,.5);font-size:.78rem;
+}
+.ip-afect button{border:0;background:none;color:inherit;cursor:pointer;padding:0 .1rem;font-weight:700}
+.ip-guardadas{list-style:none;margin:.5rem 0 0;padding:0}
+.ip-guardadas li{padding:.55rem .65rem;border:1.5px solid var(--line);border-radius:.5rem;margin-bottom:.4rem;background:var(--panel);font-size:.85rem}
+.ip-guardadas li button{margin-top:.3rem}
+.ip-modo{
+  display:none;margin-top:.6rem;padding:.5rem .7rem;border-radius:.5rem;
+  border:1.5px dashed var(--c);font-size:.84rem;
+}
+.ip-modo.on{display:block}
+
+/* Personal de flotas */
+.ip-flotas[hidden]{display:none}
+.ip-flotas{margin-top:.9rem;padding:.8rem 1rem;border:2px solid var(--c);border-radius:var(--ip-r);background:var(--panel)}
+.ip-flotas h3{margin:0 0 .5rem;font:700 .95rem var(--f1)}
+.ip-personal{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.45rem}
+.ip-personal li{padding:.5rem .65rem;border:1.5px solid var(--line);border-radius:.5rem}
+.ip-personal label{display:flex;gap:.55rem;align-items:flex-start;margin:0;font-weight:500}
+.ip-personal input{width:auto;margin-top:.25rem}
+.ip-personal small{display:block;color:var(--mute)}
+
+/* Seguimiento */
+.ip-lista{display:grid;gap:.6rem}
+.ip-rep{padding:.8rem 1rem;border:2px solid var(--line);border-radius:var(--ip-r);background:var(--panel);border-left:.4rem solid var(--line)}
+.ip-rep[data-estado="en_proceso"]{border-left-color:#E85A0C}
+.ip-rep[data-estado="resuelto"]{border-left-color:#0059A6}
+.ip-rep[data-estado="finalizado"]{border-left-color:#009A44}
+.ip-rep header{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between}
+.ip-rep strong{font-family:var(--f1);font-size:.88rem}
+.ip-rep .meta{color:var(--mute);font-size:.82rem}
+.ip-rep p{margin:.4rem 0 0}
+.ip-est{padding:.15rem .6rem;border-radius:999px;font:700 .72rem var(--f2);text-transform:uppercase;letter-spacing:.03em;color:#fff}
+.ip-est.en_proceso{background:#E85A0C}
+.ip-est.resuelto{background:#0059A6}
+.ip-est.finalizado{background:#009A44}
+.ip-rep[hidden]{display:none}
+
+/* Progreso e historial de cada reporte */
+.ip-pasos{list-style:none;display:flex;flex-wrap:wrap;gap:.35rem;margin:.6rem 0 0;padding:0}
+.ip-pasos li{flex:1 1 6rem;text-align:center;padding:.3rem .4rem;border-radius:.4rem;border:1.5px solid var(--line);font-size:.76rem;font-weight:600;color:var(--mute)}
+.ip-pasos li.hecho{border-color:#009A44;color:var(--ink)}
+.ip-pasos li.hecho::before{content:"✓ "}
+.ip-pasos li.actual{color:#fff;border-color:transparent}
+.ip-rep[data-estado="en_proceso"] .ip-pasos li.actual{background:#E85A0C}
+.ip-rep[data-estado="resuelto"] .ip-pasos li.actual{background:#0059A6}
+.ip-rep[data-estado="finalizado"] .ip-pasos li.actual{background:#009A44}
+.ip-hist{margin-top:.6rem;border-top:1px solid var(--line);padding-top:.5rem}
+.ip-hist summary{cursor:pointer;font-weight:600;font-size:.86rem}
+.ip-linea{list-style:none;margin:.7rem 0 0;padding:0 0 0 .9rem;border-left:2px solid var(--line)}
+.ip-linea li{position:relative;margin-bottom:.7rem;padding-left:.7rem}
+.ip-linea li::before{content:"";position:absolute;left:-1.3rem;top:.3rem;width:.7rem;height:.7rem;border-radius:50%;background:var(--line);border:2px solid var(--panel)}
+.ip-linea li.en_proceso::before{background:#E85A0C}
+.ip-linea li.resuelto::before{background:#0059A6}
+.ip-linea li.finalizado::before{background:#009A44}
+.ip-ev{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.ip-ev time,.ip-ev small{color:var(--mute);font-size:.8rem}
+.ip-linea p{margin:.25rem 0 0;font-size:.86rem}
+
+/* Panel de avisos */
+.ip-avisos{
+  position:fixed;z-index:60;top:4.6rem;right:1rem;width:min(26rem,calc(100vw - 2rem));
+  max-height:calc(100dvh - 6rem);overflow:auto;
+  border:2px solid var(--edge);border-radius:var(--ip-r);background:var(--panel);color:var(--ink);
+  box-shadow:0 .8rem 2rem rgba(0,0,0,.28);padding:1rem;
+}
+.ip-avisos[hidden]{display:none}
+.ip-avisos h2{margin:0 0 .6rem;font-size:1rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.ip-avisos .ip-item{padding:.6rem .7rem;border:1.5px solid var(--line);border-left:.4rem solid #009A44;border-radius:.5rem;margin-bottom:.5rem}
+.ip-avisos .ip-item p{margin:.2rem 0 .4rem;font-size:.86rem;color:var(--mute)}
+.ip-x{border:0;background:none;color:var(--ink);cursor:pointer;font:700 1.1rem var(--f2)}
+
+@media (max-width:900px){
+  .ip-map{height:clamp(24rem,70dvh,40rem)}
+  #v-mapa.ip-full .ip-mapa-grid{grid-template-columns:minmax(0,1fr)}
+  #v-mapa.ip-full .ip-col-mapa{order:-1}
+  #v-mapa.ip-full .ip-map{height:70dvh}
+}
+@media (prefers-reduced-motion:reduce){.ip-bell.tiene{animation:none}}
+</style>
+
+<section class="ip" id="ip-root" data-ip-url="">
+
+  <div class="ip-top">
+    <span class="ip-excl"><i aria-hidden="true"></i>Vista exclusiva · Ingeniería de Proyectos</span>
+    <span class="ip-spacer"></span>
+    <button type="button" class="ip-bell" id="ip-bell" aria-expanded="false" aria-controls="ip-avisos" aria-label="Avisos de mantenimiento terminado">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+      Avisos
+      <span class="ip-count" id="ip-bell-count" hidden>0</span>
+    </button>
+  </div>
+
+  <div class="ip-tabs" role="tablist" aria-label="Secciones de Ingeniería de Proyectos">
+    <button class="ip-tab" role="tab" id="tab-mapa" aria-controls="v-mapa" aria-selected="true" data-vista="mapa" type="button">Mapa y rutas alternas</button>
+    <button class="ip-tab" role="tab" id="tab-mant" aria-controls="v-mant" aria-selected="false" tabindex="-1" data-vista="mant" type="button">Reporte de mantenimiento</button>
+    <button class="ip-tab" role="tab" id="tab-rh" aria-controls="v-rh" aria-selected="false" tabindex="-1" data-vista="rh" type="button">Reporte de RH</button>
+    <button class="ip-tab" role="tab" id="tab-trafico" aria-controls="v-trafico" aria-selected="false" tabindex="-1" data-vista="trafico" type="button">Reporte de tráfico</button>
+    <button class="ip-tab" role="tab" id="tab-seg" aria-controls="v-seg" aria-selected="false" tabindex="-1" data-vista="seg" type="button">Seguimiento e historial</button>
+  </div>
+
+  {# ================= 1 · MAPA ================= #}
+  <div class="ip-view" id="v-mapa" role="tabpanel" aria-labelledby="tab-mapa">
+    <div class="ip-mapa-grid">
+      <div class="ip-side">
+        <div class="panel">
+          <h2>Filtros</h2>
+          <p class="ip-lead">Vista exclusiva de Ingeniería de Proyectos. Filtra por sistema o línea.</p>
+          <strong style="font-size:.85rem">Sistema</strong>
+          <div class="ip-chips" id="ip-sistemas" role="group" aria-label="Filtrar por sistema"></div>
+          <div class="ip-chips">
+            <button type="button" class="ip-chip" id="ip-solo-ext" aria-pressed="false">Solo extensiones (Edomex)</button>
+          </div>
+          <strong style="font-size:.85rem">Líneas</strong>
+          <div class="ip-lineas" id="ip-lineas"></div>
+          <div class="ip-actions">
+            <button type="button" class="btn-ghost" id="ip-todas">Mostrar todas</button>
+            <button type="button" class="btn-ghost" id="ip-ninguna">Ocultar todas</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Ruta alterna</h2>
+          <p class="ip-lead">Toca estaciones en el mapa para marcarlas como afectadas y traza el tramo alterno.</p>
+          <form id="ip-form-alterna" data-ip-form data-accion="ruta_alterna" method="post" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="ruta_alterna">
+            <input type="hidden" name="estaciones_afectadas" id="ip-alt-est-json">
+            <input type="hidden" name="tramo_alterno" id="ip-alt-tramo-json">
+
+            <label for="ip-alt-linea" class="req">Sistema / línea</label>
+            <select id="ip-alt-linea" name="linea" data-ip-lineas required></select>
+
+            <label>Estaciones afectadas</label>
+            <div class="ip-afect" id="ip-alt-afect"><em class="ip-help">Ninguna seleccionada.</em></div>
+
+            <label>Tramo alterno propuesto</label>
+            <div id="ip-alt-resumen" class="ip-help">Sin trazo.</div>
+            <div class="ip-modo" id="ip-modo">Modo trazo activo: toca el mapa para agregar puntos del tramo alterno.</div>
+            <div class="ip-actions">
+              <button type="button" class="btn-ghost" id="ip-trazar" aria-pressed="false">Trazar sobre el mapa</button>
+              <button type="button" class="btn-ghost" id="ip-deshacer">Deshacer punto</button>
+              <button type="button" class="btn-ghost" id="ip-limpiar">Limpiar</button>
+            </div>
+
+            <label for="ip-alt-motivo" class="req">Motivo</label>
+            <input id="ip-alt-motivo" name="motivo" required>
+            <label for="ip-alt-obs">Observaciones</label>
+            <textarea id="ip-alt-obs" name="observaciones" rows="3"></textarea>
+
+            <div class="ip-actions"><button class="btn-c" type="submit">Guardar ruta alterna</button></div>
+            <div class="ip-resp" aria-live="polite"></div>
+          </form>
+          <ul class="ip-guardadas" id="ip-guardadas"></ul>
+        </div>
+      </div>
+
+      <div class="ip-col-mapa">
+        <div class="ip-maptools">
+          <button type="button" class="btn-ghost" id="ip-ampliar" aria-pressed="false">Ampliar mapa</button>
+        </div>
+        <div class="ip-map" id="ip-mapa" role="application" aria-label="Mapa de rutas de transporte público de la CDMX">
+          <div class="ip-map-msg" id="ip-map-msg">Cargando mapa…</div>
+        </div>
+        <p class="ip-help">Trazos esquemáticos con referencia geográfica aproximada. Las rutas hacia el Estado de México se muestran con la etiqueta <span class="ip-tag-ext">Extensión</span> y el tramo exterior en línea punteada.</p>
+      </div>
+    </div>
+  </div>
+
+  {# ================= 2 · MANTENIMIENTO ================= #}
+  <div class="ip-view" id="v-mant" role="tabpanel" aria-labelledby="tab-mant" hidden>
+    <div class="panel">
+      <h2>Reporte de mantenimiento</h2>
+      <p class="ip-lead">Solicita mantenimiento al departamento correspondiente.</p>
+      <form data-ip-form data-accion="mantenimiento" method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="mantenimiento">
+        <div class="ip-row">
+          <div>
+            <label for="m-linea" class="req">Línea</label>
+            <select id="m-linea" name="linea" data-ip-lineas data-estaciones="m-est" required></select>
+          </div>
+          <div>
+            <label for="m-est-in" class="req">Estación</label>
+            <input id="m-est-in" name="estacion" list="m-est" autocomplete="off" required>
+            <datalist id="m-est"></datalist>
+          </div>
+          <div>
+            <label for="m-depto" class="req">Departamento destino</label>
+            <select id="m-depto" name="departamento_destino" required>
+              <option value="">Selecciona…</option>
+              <option value="vias">Vías</option>
+              <option value="flotas">Flotas</option>
+            </select>
+          </div>
+        </div>
+        <label for="m-motivo" class="req">Motivo</label>
+        <input id="m-motivo" name="motivo" required>
+        <label for="m-obs">Observaciones</label>
+        <textarea id="m-obs" name="observaciones" rows="4"></textarea>
+        <div class="ip-actions"><button class="btn-c" type="submit">Enviar reporte</button></div>
+        <div class="ip-resp" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+
+  {# ================= 3 · RH ================= #}
+  <div class="ip-view" id="v-rh" role="tabpanel" aria-labelledby="tab-rh" hidden>
+    <div class="panel">
+      <h2>Reporte de RH</h2>
+      <p class="ip-lead">Registro de personal, materiales y gasto por intervención.</p>
+      <form data-ip-form data-accion="rh" method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="rh">
+        <div class="ip-row">
+          <div>
+            <label for="r-linea" class="req">Línea</label>
+            <select id="r-linea" name="linea" data-ip-lineas data-estaciones="r-est" required></select>
+          </div>
+          <div>
+            <label for="r-est-in" class="req">Estación</label>
+            <input id="r-est-in" name="estacion" list="r-est" autocomplete="off" required>
+            <datalist id="r-est"></datalist>
+          </div>
+          <div>
+            <label for="r-tipo" class="req">Tipo de mantenimiento</label>
+            <select id="r-tipo" name="tipo_mantenimiento" required>
+              <option value="">Selecciona…</option>
+              <option value="vias">Vías</option>
+              <option value="flotas">Flotas</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ip-flotas" id="ip-flotas" hidden>
+          <h3>Personal de Flotas presente / asignado</h3>
+          {% if personal_flotas %}
+          <ul class="ip-personal">
+            {% for p in personal_flotas %}
+            <li>
+              <label>
+                <input type="checkbox" name="personal_flotas" value="{{ p.id }}" {% if p.presente %}checked{% endif %}>
+                <span>{{ p.nombre }}
+                  <small>{{ p.puesto }}{% if p.unidad %} · Unidad {{ p.unidad }}{% endif %} · {% if p.presente %}Presente{% else %}Asignado{% endif %}</small>
+                </span>
+              </label>
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="vacio">No hay personal de Flotas registrado como presente o asignado.</p>
+          {% endif %}
+        </div>
+
+        <label for="r-motivo" class="req">Motivo</label>
+        <input id="r-motivo" name="motivo" required>
+        <div class="ip-row">
+          <div>
+            <label for="r-mat">Materiales</label>
+            <textarea id="r-mat" name="materiales" rows="3"></textarea>
+          </div>
+          <div>
+            <label for="r-gasto">Dinero gastado (MXN)</label>
+            <input id="r-gasto" name="dinero_gastado" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+          </div>
+        </div>
+        <label for="r-obs">Observaciones</label>
+        <textarea id="r-obs" name="observaciones" rows="3"></textarea>
+        <div class="ip-actions"><button class="btn-c" type="submit">Enviar reporte de RH</button></div>
+        <div class="ip-resp" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+
+  {# ================= 4 · TRÁFICO ================= #}
+  <div class="ip-view" id="v-trafico" role="tabpanel" aria-labelledby="tab-trafico" hidden>
+    <div class="panel">
+      <h2>Reporte de tráfico</h2>
+      <p class="ip-lead">Notifica que la línea afectada ya está reparada y lista para funcionar.</p>
+      <form data-ip-form data-accion="trafico" method="post" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="trafico">
+        <div class="ip-row">
+          <div>
+            <label for="t-linea" class="req">Línea reparada</label>
+            <select id="t-linea" name="linea" data-ip-lineas data-estaciones="t-est" required></select>
+          </div>
+          <div>
+            <label for="t-est-in">Estación / tramo (opcional)</label>
+            <input id="t-est-in" name="estacion" list="t-est" autocomplete="off">
+            <datalist id="t-est"></datalist>
+          </div>
+          <div>
+            <label for="t-hora" class="req">Listo para operar desde</label>
+            <input id="t-hora" name="operacion_desde" type="datetime-local" required>
+          </div>
+        </div>
+        <label for="t-msg" class="req">Mensaje</label>
+        <textarea id="t-msg" name="mensaje" rows="3" required>La línea ha sido reparada y se encuentra lista para su funcionamiento.</textarea>
+        <label for="t-obs">Observaciones</label>
+        <textarea id="t-obs" name="observaciones" rows="3"></textarea>
+        <div class="ip-actions"><button class="btn-c" type="submit">Emitir notificación a Tráfico</button></div>
+        <div class="ip-resp" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+
+  {# ================= 5 · SEGUIMIENTO ================= #}
+  <div class="ip-view" id="v-seg" role="tabpanel" aria-labelledby="tab-seg" hidden>
+    <div class="panel">
+      <h2>Seguimiento e historial de reportes</h2>
+      <p class="ip-lead">Estado actual de cada reporte de mantenimiento vial y de flotas, con su historial de movimientos.</p>
+      <div class="ip-chips" id="ip-seg-filtros" role="group" aria-label="Filtrar reportes">
+        <button type="button" class="ip-chip" aria-pressed="true" data-f="todos">Todos</button>
+        <button type="button" class="ip-chip" aria-pressed="false" data-f="vias">Vías</button>
+        <button type="button" class="ip-chip" aria-pressed="false" data-f="flotas">Flotas</button>
+        <button type="button" class="ip-chip" aria-pressed="false" data-f="en_proceso">En proceso <small data-n="en_proceso">0</small></button>
+        <button type="button" class="ip-chip" aria-pressed="false" data-f="resuelto">Resuelto <small data-n="resuelto">0</small></button>
+        <button type="button" class="ip-chip" aria-pressed="false" data-f="finalizado">Finalizado <small data-n="finalizado">0</small></button>
+      </div>
+      <div class="ip-lista" id="ip-lista"></div>
+      <p class="vacio" id="ip-seg-vacio" hidden>Aún no hay reportes de mantenimiento en seguimiento.</p>
+    </div>
+  </div>
+</section>
+
+{# Panel de avisos de mantenimiento terminado #}
+<aside class="ip-avisos" id="ip-avisos" hidden aria-label="Avisos de mantenimiento terminado">
+  <h2>Mantenimientos finalizados <button type="button" class="ip-x" id="ip-avisos-x" aria-label="Cerrar avisos">×</button></h2>
+  <div id="ip-avisos-lista"></div>
+</aside>
+
+{% if rutas %}{{ rutas|json_script:"ip-rutas-data" }}{% endif %}
+{% if reportes_mantenimiento %}{{ reportes_mantenimiento|json_script:"ip-reportes-data" }}{% endif %}
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (s, c) { return (c || document).querySelector(s); };
+  var $$ = function (s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); };
+
+  /* ---------------------------------------------------------------
+     DATOS · si la vista envía `rutas` se usan; si no, trazo de ejemplo.
+     Mexibús queda excluido siempre (filtro defensivo).
+  --------------------------------------------------------------- */
+  var SISTEMAS = {
+    metro: 'Metro', metrobus: 'Metrobús', cablebus: 'Cablebús', teleferico: 'Teleférico',
+    rtp: 'RTP', trolebus: 'Trolebús', tren_ligero: 'Tren Ligero', suburbano: 'Suburbano'
+  };
+
+  var EJEMPLO = [
+    { id: 'm1', sistema: 'metro', nombre: 'Línea 1', color: '#E8559F', estaciones: [
+      { n: 'Observatorio', lat: 19.3985, lng: -99.2003 }, { n: 'Tacubaya', lat: 19.4021, lng: -99.1872 },
+      { n: 'Chapultepec', lat: 19.4208, lng: -99.1760 }, { n: 'Insurgentes', lat: 19.4233, lng: -99.1630 },
+      { n: 'Balderas', lat: 19.4273, lng: -99.1490 }, { n: 'Pino Suárez', lat: 19.4256, lng: -99.1330 },
+      { n: 'San Lázaro', lat: 19.4301, lng: -99.1146 }, { n: 'Pantitlán', lat: 19.4157, lng: -99.0725 } ] },
+    { id: 'm2', sistema: 'metro', nombre: 'Línea 2', color: '#0059A6', estaciones: [
+      { n: 'Cuatro Caminos', lat: 19.4595, lng: -99.2158 }, { n: 'Tacuba', lat: 19.4590, lng: -99.1878 },
+      { n: 'Hidalgo', lat: 19.4377, lng: -99.1470 }, { n: 'Zócalo/Tenochtitlan', lat: 19.4325, lng: -99.1318 },
+      { n: 'Pino Suárez', lat: 19.4256, lng: -99.1330 }, { n: 'Chabacano', lat: 19.4090, lng: -99.1350 },
+      { n: 'Tasqueña', lat: 19.3440, lng: -99.1397 } ] },
+    { id: 'm3', sistema: 'metro', nombre: 'Línea 3', color: '#7CB82F', estaciones: [
+      { n: 'Indios Verdes', lat: 19.4950, lng: -99.1200 }, { n: 'La Raza', lat: 19.4690, lng: -99.1360 },
+      { n: 'Hidalgo', lat: 19.4377, lng: -99.1470 }, { n: 'Juárez', lat: 19.4325, lng: -99.1480 },
+      { n: 'Centro Médico', lat: 19.4070, lng: -99.1550 }, { n: 'Zapata', lat: 19.3700, lng: -99.1650 },
+      { n: 'Universidad', lat: 19.3240, lng: -99.1740 } ] },
+    { id: 'mA', sistema: 'metro', nombre: 'Línea A', color: '#8A3F96', ext: true, ext_dest: 'La Paz, Edomex', estaciones: [
+      { n: 'Pantitlán', lat: 19.4157, lng: -99.0725 }, { n: 'Santa Marta', lat: 19.3590, lng: -99.0580 },
+      { n: 'La Paz', lat: 19.3519, lng: -99.0268, fuera: true } ] },
+    { id: 'mB', sistema: 'metro', nombre: 'Línea B', color: '#7D8A7D', ext: true, ext_dest: 'Ciudad Azteca, Edomex', estaciones: [
+      { n: 'Buenavista', lat: 19.4466, lng: -99.1530 }, { n: 'Garibaldi', lat: 19.4430, lng: -99.1390 },
+      { n: 'San Lázaro', lat: 19.4301, lng: -99.1146 }, { n: 'Oceanía', lat: 19.4455, lng: -99.0880 },
+      { n: 'Ciudad Azteca', lat: 19.5300, lng: -99.0230, fuera: true } ] },
+    { id: 'mb1', sistema: 'metrobus', nombre: 'Línea 1', color: '#D2112D', estaciones: [
+      { n: 'Indios Verdes', lat: 19.4950, lng: -99.1180 }, { n: 'Reforma', lat: 19.4300, lng: -99.1600 },
+      { n: 'Chilpancingo', lat: 19.4060, lng: -99.1700 }, { n: 'Perisur', lat: 19.3055, lng: -99.1850 },
+      { n: 'El Caminero', lat: 19.2849, lng: -99.1775 } ] },
+    { id: 'cb1', sistema: 'cablebus', nombre: 'Línea 1', color: '#E85A0C', estaciones: [
+      { n: 'Indios Verdes', lat: 19.4980, lng: -99.1180 }, { n: 'Campos Revolución', lat: 19.5130, lng: -99.1250 },
+      { n: 'Cuautepec', lat: 19.5400, lng: -99.1500 } ] },
+    { id: 'cb2', sistema: 'cablebus', nombre: 'Línea 2', color: '#4FBFE0', estaciones: [
+      { n: 'Constitución de 1917', lat: 19.3460, lng: -99.0620 }, { n: 'Santa Marta', lat: 19.3590, lng: -99.0580 } ] },
+    { id: 'tl', sistema: 'tren_ligero', nombre: 'Tren Ligero', color: '#0059A6', estaciones: [
+      { n: 'Tasqueña', lat: 19.3440, lng: -99.1397 }, { n: 'Estadio Azteca', lat: 19.3030, lng: -99.1500 },
+      { n: 'Huipulco', lat: 19.2980, lng: -99.1400 }, { n: 'Xochimilco', lat: 19.2587, lng: -99.1057 } ] },
+    { id: 'tr1', sistema: 'trolebus', nombre: 'Eje Central', color: '#009A44', estaciones: [
+      { n: 'Central del Norte', lat: 19.4803, lng: -99.1357 }, { n: 'Hidalgo', lat: 19.4380, lng: -99.1460 },
+      { n: 'Tasqueña', lat: 19.3440, lng: -99.1397 } ] },
+    { id: 'sub', sistema: 'suburbano', nombre: 'Tren Suburbano', color: '#7CB82F', ext: true, ext_dest: 'Cuautitlán, Edomex', estaciones: [
+      { n: 'Buenavista', lat: 19.4466, lng: -99.1530 }, { n: 'Tlalnepantla', lat: 19.5320, lng: -99.1930, fuera: true },
+      { n: 'Cuautitlán', lat: 19.6700, lng: -99.1900, fuera: true } ] },
+    { id: 'rtp1', sistema: 'rtp', nombre: 'Corredor Reforma (ejemplo)', color: '#8A3F96', estaciones: [
+      { n: 'Cuatro Caminos', lat: 19.4595, lng: -99.2158 }, { n: 'Chapultepec', lat: 19.4208, lng: -99.1760 },
+      { n: 'Zócalo', lat: 19.4325, lng: -99.1318 } ] }
+  ];
+
+  function leerJSON(id) {
+    var el = document.getElementById(id);
+    if (!el) return null;
+    try { return JSON.parse(el.textContent); } catch (e) { return null; }
+  }
+
+  var RUTAS = (leerJSON('ip-rutas-data') || EJEMPLO).filter(function (r) {
+    return !/mexib/i.test([r.id, r.sistema, r.nombre].join(' '));
+  });
+
+  var rutaPorId = {};
+  RUTAS.forEach(function (r) { rutaPorId[r.id] = r; });
+
+  function etiqueta(r) {
+    return (SISTEMAS[r.sistema] || r.sistema) + ' · ' + r.nombre + (r.ext ? ' (Extensión)' : '');
+  }
+
+  /* ---------------------------------------------------------------
+     PESTAÑAS
+  --------------------------------------------------------------- */
+  var tabs = $$('.ip-tab');
+  var mapa = null;
+
+  function mostrarVista(id, foco) {
+    tabs.forEach(function (t) {
+      var on = t.dataset.vista === id;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      var v = document.getElementById(t.getAttribute('aria-controls'));
+      if (v) v.hidden = !on;
+      if (on && foco) t.focus();
+    });
+    if (id === 'mapa' && mapa) setTimeout(function () { mapa.invalidateSize(); }, 50);
+    try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  }
+
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { mostrarVista(t.dataset.vista); });
+    t.addEventListener('keydown', function (e) {
+      var n = null;
+      if (e.key === 'ArrowRight') n = tabs[(i + 1) % tabs.length];
+      if (e.key === 'ArrowLeft') n = tabs[(i - 1 + tabs.length) % tabs.length];
+      if (n) { e.preventDefault(); mostrarVista(n.dataset.vista, true); }
+    });
+  });
+
+  var inicial = (location.hash || '').replace('#', '');
+  if (tabs.some(function (t) { return t.dataset.vista === inicial; })) mostrarVista(inicial);
+
+  /* ---------------------------------------------------------------
+     SELECTS DE LÍNEA / ESTACIÓN (alimentados por el mismo dataset)
+  --------------------------------------------------------------- */
+  $$('select[data-ip-lineas]').forEach(function (sel) {
+    var html = '<option value="">Selecciona…</option>';
+    RUTAS.forEach(function (r) {
+      html += '<option value="' + r.id + '">' + etiqueta(r) + '</option>';
+    });
+    sel.innerHTML = html;
+
+    if (sel.dataset.estaciones) {
+      var dl = document.getElementById(sel.dataset.estaciones);
+      sel.addEventListener('change', function () {
+        var r = rutaPorId[sel.value];
+        dl.innerHTML = r ? r.estaciones.map(function (s) { return '<option value="' + s.n + '">'; }).join('') : '';
+      });
+    }
+  });
+
+  /* ---------------------------------------------------------------
+     MAPA
+  --------------------------------------------------------------- */
+  var visibles = {};           // id de ruta -> bool
+  var capas = {};              // id de ruta -> L.layerGroup
+  var sistemaActivo = null;    // null = todos
+  var soloExt = false;
+  var afectadas = {};          // "idRuta|estacion" -> {ruta, estacion}
+  var marcadores = {};         // "idRuta|estacion" -> circleMarker
+  var puntosAlt = [];
+  var lineaAlt = null;
+  var modoTrazo = false;
+  var guardadas = [];
+  var capaAlternas = null;
+
+  RUTAS.forEach(function (r) { visibles[r.id] = true; });
+
+  function construirFiltros() {
+    var cont = $('#ip-sistemas');
+    var html = '<button type="button" class="ip-chip" aria-pressed="true" data-s="">Todos</button>';
+    Object.keys(SISTEMAS).forEach(function (k) {
+      var n = RUTAS.filter(function (r) { return r.sistema === k; }).length;
+      html += '<button type="button" class="ip-chip" aria-pressed="false" data-s="' + k + '"' +
+              (n ? '' : ' disabled') + '>' + SISTEMAS[k] + ' <small>' + n + '</small></button>';
+    });
+    cont.innerHTML = html;
+    cont.addEventListener('click', function (e) {
+      var b = e.target.closest('.ip-chip');
+      if (!b || b.disabled) return;
+      sistemaActivo = b.dataset.s || null;
+      $$('.ip-chip', cont).forEach(function (c) { c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); });
+      aplicarFiltros();
+    });
+  }
+
+  function construirListaLineas() {
+    var cont = $('#ip-lineas');
+    cont.innerHTML = RUTAS.map(function (r) {
+      return '<label><input type="checkbox" data-r="' + r.id + '" checked>' +
+             '<span class="ip-sw" style="background:' + r.color + '"></span>' +
+             '<span>' + (SISTEMAS[r.sistema] || r.sistema) + ' · ' + r.nombre +
+             (r.ext ? '<span class="ip-tag-ext">Extensión</span>' : '') + '</span></label>';
+    }).join('');
+    cont.addEventListener('change', function (e) {
+      var c = e.target.closest('input[data-r]');
+      if (!c) return;
+      visibles[c.dataset.r] = c.checked;
+      pintarVisibilidad();
+    });
+  }
+
+  function aplicarFiltros() {
+    RUTAS.forEach(function (r) {
+      var ok = (!sistemaActivo || r.sistema === sistemaActivo) && (!soloExt || r.ext);
+      visibles[r.id] = ok;
+      var c = $('input[data-r="' + r.id + '"]');
+      if (c) c.checked = ok;
+    });
+    pintarVisibilidad();
+  }
+
+  function pintarVisibilidad() {
+    if (!mapa) return;
+    RUTAS.forEach(function (r) {
+      var g = capas[r.id];
+      if (!g) return;
+      if (visibles[r.id]) { if (!mapa.hasLayer(g)) g.addTo(mapa); }
+      else if (mapa.hasLayer(g)) mapa.removeLayer(g);
+    });
+  }
+
+  function estiloMarcador(key, r) {
+    var af = !!afectadas[key];
+    return { radius: af ? 8 : 5, color: af ? '#D2112D' : r.color, weight: af ? 3 : 2, fillColor: af ? '#D2112D' : '#fff', fillOpacity: 1 };
+  }
+
+  function dibujarRutas() {
+    RUTAS.forEach(function (r) {
+      var g = L.layerGroup();
+      var st = r.estaciones;
+      for (var i = 1; i < st.length; i++) {
+        L.polyline([[st[i - 1].lat, st[i - 1].lng], [st[i].lat, st[i].lng]], {
+          color: r.color, weight: 5, opacity: .9, dashArray: st[i].fuera ? '10 8' : null
+        }).addTo(g);
+      }
+      st.forEach(function (s) {
+        var key = r.id + '|' + s.n;
+        var m = L.circleMarker([s.lat, s.lng], Object.assign({ bubblingMouseEvents: false }, estiloMarcador(key, r)));
+        m.bindTooltip(s.n + ' · ' + (SISTEMAS[r.sistema] || '') + ' ' + r.nombre + (s.fuera ? ' · Edomex' : ''));
+        m.on('click', function () { alternarEstacion(r, s); });
+        m.addTo(g);
+        marcadores[key] = m;
+      });
+      if (r.ext) {
+        var u = st[st.length - 1];
+        L.marker([u.lat, u.lng], { opacity: 0, interactive: false })
+          .bindTooltip('Extensión · ' + (r.ext_dest || ''), { permanent: true, direction: 'right', offset: [8, 0] })
+          .addTo(g);
+      }
+      capas[r.id] = g;
+      g.addTo(mapa);
+    });
+  }
+
+  function alternarEstacion(r, s) {
+    var key = r.id + '|' + s.n;
+    if (afectadas[key]) delete afectadas[key]; else afectadas[key] = { ruta: r.id, estacion: s.n };
+    marcadores[key].setStyle(estiloMarcador(key, r));
+    var sel = $('#ip-alt-linea');
+    if (!sel.value) sel.value = r.id;
+    pintarAfectadas();
+  }
+
+  function pintarAfectadas() {
+    var cont = $('#ip-alt-afect');
+    var keys = Object.keys(afectadas);
+    $('#ip-alt-est-json').value = JSON.stringify(keys.map(function (k) { return afectadas[k]; }));
+    if (!keys.length) { cont.innerHTML = '<em class="ip-help">Ninguna seleccionada.</em>'; return; }
+    cont.innerHTML = keys.map(function (k) {
+      var a = afectadas[k];
+      return '<span>' + a.estacion + ' <small>(' + rutaPorId[a.ruta].nombre + ')</small>' +
+             '<button type="button" data-k="' + k + '" aria-label="Quitar ' + a.estacion + '">×</button></span>';
+    }).join('');
+  }
+
+  $('#ip-alt-afect').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-k]');
+    if (!b) return;
+    var key = b.dataset.k, a = afectadas[key];
+    delete afectadas[key];
+    marcadores[key].setStyle(estiloMarcador(key, rutaPorId[a.ruta]));
+    pintarAfectadas();
+  });
+
+  /* Trazo de ruta alterna */
+  function km(p) {
+    var R = 6371, t = 0;
+    for (var i = 1; i < p.length; i++) {
+      var a = p[i - 1], b = p[i], d2r = Math.PI / 180;
+      var dLat = (b[0] - a[0]) * d2r, dLng = (b[1] - a[1]) * d2r;
+      var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(a[0] * d2r) * Math.cos(b[0] * d2r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      t += 2 * R * Math.asin(Math.sqrt(h));
+    }
+    return t;
+  }
+
+  function pintarTrazo() {
+    if (lineaAlt) lineaAlt.setLatLngs(puntosAlt);
+    $('#ip-alt-tramo-json').value = JSON.stringify(puntosAlt);
+    $('#ip-alt-resumen').textContent = puntosAlt.length
+      ? puntosAlt.length + ' punto(s) · ≈ ' + km(puntosAlt).toFixed(2) + ' km'
+      : 'Sin trazo.';
+  }
+
+  function fijarModo(on) {
+    modoTrazo = on;
+    $('#ip-trazar').setAttribute('aria-pressed', on ? 'true' : 'false');
+    $('#ip-trazar').textContent = on ? 'Terminar trazo' : 'Trazar sobre el mapa';
+    $('#ip-modo').classList.toggle('on', on);
+    if (mapa) mapa.getContainer().style.cursor = on ? 'crosshair' : '';
+  }
+
+  $('#ip-trazar').addEventListener('click', function () { fijarModo(!modoTrazo); });
+  $('#ip-deshacer').addEventListener('click', function () { puntosAlt.pop(); pintarTrazo(); });
+  $('#ip-limpiar').addEventListener('click', function () { puntosAlt = []; pintarTrazo(); });
+
+  function pintarGuardadas() {
+    if (capaAlternas) capaAlternas.clearLayers();
+    $('#ip-guardadas').innerHTML = guardadas.map(function (g, i) {
+      if (capaAlternas) L.polyline(g.tramo, { color: '#E85A0C', weight: 4, dashArray: '2 8', lineCap: 'round' })
+        .bindTooltip('Ruta alterna · ' + g.nombre).addTo(capaAlternas);
+      return '<li><strong>' + g.nombre + '</strong><br><span class="ip-help">' + g.tramo.length +
+             ' puntos · ' + g.estaciones + ' estación(es) afectada(s)</span>' +
+             '<button type="button" class="btn-ghost" data-i="' + i + '">Quitar del mapa</button></li>';
+    }).join('');
+  }
+
+  $('#ip-guardadas').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-i]');
+    if (!b) return;
+    guardadas.splice(+b.dataset.i, 1);
+    pintarGuardadas();
+  });
+
+  function iniciarMapa() {
+    var msg = $('#ip-map-msg');
+    if (typeof L === 'undefined') {
+      msg.textContent = 'No se pudo cargar el mapa. Verifica la conexión e inténtalo de nuevo.';
+      return;
+    }
+    msg.remove();
+    mapa = L.map('ip-mapa', { zoomControl: true }).setView([19.40, -99.14], 11);
+    /* Django envía Referrer-Policy: same-origin por defecto y OSM bloquea (403)
+       los tiles sin Referer; 'origin' lo resuelve solo para estas peticiones. */
+    var base = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, referrerPolicy: 'origin', attribution: '&copy; Colaboradores de OpenStreetMap'
+    }).addTo(mapa);
+    var respaldo = false;
+    base.on('tileerror', function () {
+      if (respaldo) return;
+      respaldo = true;
+      mapa.removeLayer(base);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd', maxZoom: 19, referrerPolicy: 'origin',
+        attribution: '&copy; Colaboradores de OpenStreetMap &copy; CARTO'
+      }).addTo(mapa);
+    });
+    capaAlternas = L.layerGroup().addTo(mapa);
+    lineaAlt = L.polyline([], { color: '#E85A0C', weight: 4, dashArray: '2 8', lineCap: 'round' }).addTo(mapa);
+    dibujarRutas();
+    mapa.on('click', function (e) {
+      if (!modoTrazo) return;
+      puntosAlt.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]);
+      pintarTrazo();
+    });
+  }
+
+  construirFiltros();
+  construirListaLineas();
+  $('#ip-solo-ext').addEventListener('click', function () {
+    soloExt = !soloExt;
+    this.setAttribute('aria-pressed', soloExt ? 'true' : 'false');
+    aplicarFiltros();
+  });
+  $('#ip-todas').addEventListener('click', function () {
+    sistemaActivo = null; soloExt = false;
+    $('#ip-solo-ext').setAttribute('aria-pressed', 'false');
+    $$('#ip-sistemas .ip-chip').forEach(function (c, i) { c.setAttribute('aria-pressed', i === 0 ? 'true' : 'false'); });
+    aplicarFiltros();
+  });
+  $('#ip-ninguna').addEventListener('click', function () {
+    RUTAS.forEach(function (r) { visibles[r.id] = false; });
+    $$('#ip-lineas input').forEach(function (c) { c.checked = false; });
+    pintarVisibilidad();
+  });
+  iniciarMapa();
+
+  /* Vista ampliada del mapa */
+  var vMapa = $('#v-mapa'), btnAmp = $('#ip-ampliar');
+  function ampliar(on) {
+    vMapa.classList.toggle('ip-full', on);
+    btnAmp.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btnAmp.textContent = on ? 'Salir de vista ampliada' : 'Ampliar mapa';
+    document.documentElement.style.overflow = on ? 'hidden' : '';
+    if (mapa) setTimeout(function () { mapa.invalidateSize(); }, 60);
+  }
+  btnAmp.addEventListener('click', function () { ampliar(!vMapa.classList.contains('ip-full')); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && vMapa.classList.contains('ip-full')) ampliar(false);
+  });
+
+  /* ---------------------------------------------------------------
+     RH · bloque de personal de Flotas
+  --------------------------------------------------------------- */
+  $('#r-tipo').addEventListener('change', function () {
+    $('#ip-flotas').hidden = this.value !== 'flotas';
+  });
+
+  /* ---------------------------------------------------------------
+     ENVÍO DE FORMULARIOS (fetch + confirmación .aviso)
+  --------------------------------------------------------------- */
+  function aviso(cont, tipo, texto) {
+    cont.innerHTML = '';
+    var d = document.createElement('div');
+    d.className = 'aviso ' + tipo;
+    d.setAttribute('role', tipo === 'error' ? 'alert' : 'status');
+    d.textContent = texto;
+    cont.appendChild(d);
+  }
+
+  var CONFIRMA = {
+    ruta_alterna: 'Ruta alterna guardada correctamente.',
+    mantenimiento: 'Reporte de mantenimiento enviado al departamento destino.',
+    rh: 'Reporte de RH registrado correctamente.',
+    trafico: 'Notificación enviada a Tráfico: la línea está lista para operar.'
+  };
+
+  $$('form[data-ip-form]').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var resp = $('.ip-resp', form);
+      var accion = form.dataset.accion;
+
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        aviso(resp, 'error', 'Completa los campos obligatorios.');
+        return;
+      }
+      if (accion === 'ruta_alterna') {
+        if (!Object.keys(afectadas).length) { aviso(resp, 'error', 'Marca al menos una estación afectada en el mapa.'); return; }
+        if (puntosAlt.length < 2) { aviso(resp, 'error', 'Traza un tramo alterno con al menos 2 puntos.'); return; }
+      }
+
+      var btn = $('button[type=submit]', form);
+      btn.disabled = true;
+      fetch(location.pathname + location.search, {
+        method: 'POST',
+        body: new FormData(form),
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      }).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        aviso(resp, 'success', CONFIRMA[accion] || 'Enviado correctamente.');
+        if (accion === 'ruta_alterna') {
+          var r0 = rutaPorId[form.linea.value];
+          guardadas.push({ nombre: r0 ? etiqueta(r0) : 'Ruta', tramo: puntosAlt.slice(), estaciones: Object.keys(afectadas).length });
+          Object.keys(afectadas).forEach(function (k) {
+            var a = afectadas[k]; delete afectadas[k];
+            marcadores[k].setStyle(estiloMarcador(k, rutaPorId[a.ruta]));
+          });
+          puntosAlt = []; fijarModo(false); pintarTrazo(); pintarAfectadas(); pintarGuardadas();
+        }
+        form.reset();
+        var fl = $('#ip-flotas'); if (fl) fl.hidden = true;
+        $$('datalist', form).forEach(function (d) { d.innerHTML = ''; });
+      }).catch(function () {
+        aviso(resp, 'error', 'No se pudo enviar. Inténtalo de nuevo.');
+      }).then(function () { btn.disabled = false; });
+    });
+  });
+
+  /* ---------------------------------------------------------------
+     SEGUIMIENTO + AVISOS
+  --------------------------------------------------------------- */
+  var ESTADOS = { en_proceso: 'En proceso', resuelto: 'Resuelto', finalizado: 'Finalizado' };
+  var ORDEN = ['en_proceso', 'resuelto', 'finalizado'];
+  var TIPOS = { vias: 'Mantenimiento vial', flotas: 'Mantenimiento de flotas' };
+
+  /* Acepta valores antiguos: terminado -> finalizado, pendiente -> en proceso */
+  function estadoNorm(e) {
+    e = String(e || '').toLowerCase().replace(/\s+/g, '_');
+    if (e === 'terminado') return 'finalizado';
+    if (e === 'pendiente') return 'en_proceso';
+    return e;
+  }
+
+  function el(tag, cls, txt) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt != null) n.textContent = txt;
+    return n;
+  }
+
+  function crearReporte(r) {
+    var est = estadoNorm(r.estado);
+    var a = el('article', 'ip-rep');
+    a.dataset.id = r.id;
+    a.dataset.tipo = r.tipo || '';
+    a.dataset.estado = est;
+    a.dataset.leido = r.aviso_leido ? '1' : '0';
+
+    var h = el('header');
+    h.appendChild(el('strong', null, (r.estacion || '') + ' · ' + (r.linea || '')));
+    h.appendChild(el('span', 'ip-est ' + est, ESTADOS[est] || est));
+    a.appendChild(h);
+    a.appendChild(el('span', 'meta', (TIPOS[r.tipo] || r.tipo || 'Reporte') + ' · ' + (r.fecha || '')));
+
+    var idx = ORDEN.indexOf(est);
+    var pasos = el('ol', 'ip-pasos');
+    pasos.setAttribute('aria-label', 'Progreso del reporte');
+    ORDEN.forEach(function (k, i) {
+      var li = el('li', i < idx ? 'hecho' : (i === idx ? 'actual' : ''), ESTADOS[k]);
+      if (i === idx) li.setAttribute('aria-current', 'step');
+      pasos.appendChild(li);
+    });
+    a.appendChild(pasos);
+
+    a.appendChild(el('p', 'ip-motivo', r.motivo || ''));
+    if (r.observaciones) a.appendChild(el('p', 'meta', r.observaciones));
+
+    var hist = r.historial || [];
+    var d = el('details', 'ip-hist');
+    d.appendChild(el('summary', null, 'Historial (' + hist.length + ')'));
+    if (!hist.length) {
+      d.appendChild(el('p', 'meta', 'Sin movimientos registrados.'));
+    } else {
+      var ol = el('ol', 'ip-linea');
+      hist.forEach(function (ev) {
+        var e2 = estadoNorm(ev.estado);
+        var li = el('li', e2);
+        var top = el('div', 'ip-ev');
+        top.appendChild(el('span', 'ip-est ' + e2, ESTADOS[e2] || e2));
+        top.appendChild(el('time', null, ev.fecha || ''));
+        if (ev.usuario) top.appendChild(el('small', null, ev.usuario));
+        li.appendChild(top);
+        if (ev.nota) li.appendChild(el('p', null, ev.nota));
+        ol.appendChild(li);
+      });
+      d.appendChild(ol);
+    }
+    a.appendChild(d);
+    return a;
+  }
+
+  var DEMO_REP = [
+    { id: 'd1', tipo: 'vias', estacion: 'Hidalgo', linea: 'Metro · Línea 2', estado: 'en_proceso',
+      fecha: '2026-12-01 21:40', motivo: 'Falla en el sistema de vías', observaciones: 'Se requiere cierre parcial nocturno.',
+      historial: [
+        { estado: 'en_proceso', fecha: '2026-12-01 21:40', usuario: 'Ingeniería de Proyectos', nota: 'Reporte enviado al departamento de Vías.' },
+        { estado: 'en_proceso', fecha: '2026-12-02 00:15', usuario: 'Vías', nota: 'Cuadrilla en sitio, evaluando daño.' } ] },
+    { id: 'd2', tipo: 'flotas', estacion: 'Tasqueña', linea: 'Tren Ligero', estado: 'resuelto',
+      fecha: '2026-11-30 09:10', motivo: 'Falla en puertas de unidad', observaciones: '',
+      historial: [
+        { estado: 'en_proceso', fecha: '2026-11-30 09:10', usuario: 'Ingeniería de Proyectos', nota: 'Reporte enviado a Flotas.' },
+        { estado: 'resuelto', fecha: '2026-12-01 16:30', usuario: 'Flotas', nota: 'Reparación realizada; pendiente de validación.' } ] },
+    { id: 'd3', tipo: 'vias', estacion: 'Pantitlán', linea: 'Metro · Línea A', estado: 'finalizado', aviso_leido: false,
+      fecha: '2026-11-27 06:00', motivo: 'Cambio de riel', observaciones: 'Operación normalizada.',
+      historial: [
+        { estado: 'en_proceso', fecha: '2026-11-27 06:00', usuario: 'Ingeniería de Proyectos', nota: 'Reporte enviado a Vías.' },
+        { estado: 'resuelto', fecha: '2026-11-29 18:20', usuario: 'Vías', nota: 'Trabajo concluido.' },
+        { estado: 'finalizado', fecha: '2026-11-30 08:00', usuario: 'Ingeniería de Proyectos', nota: 'Validado y cerrado.' } ] }
+  ];
+
+  var REPORTES = leerJSON('ip-reportes-data') || [];
+  if (!REPORTES.length && /[?&]demo=1(&|$)/.test(location.search)) REPORTES = DEMO_REP;
+  REPORTES.forEach(function (r) { $('#ip-lista').appendChild(crearReporte(r)); });
+
+  var filtroSeg = 'todos';
+  function aplicarSeg() {
+    var n = 0;
+    $$('.ip-rep').forEach(function (r) {
+      var ok = filtroSeg === 'todos' || r.dataset.tipo === filtroSeg || r.dataset.estado === filtroSeg;
+      r.hidden = !ok;
+      if (ok) n++;
+    });
+    var v = $('#ip-seg-vacio');
+    v.hidden = n > 0;
+    v.textContent = $$('.ip-rep').length ? 'No hay reportes con este filtro.' : 'Aún no hay reportes de mantenimiento en seguimiento.';
+  }
+  function contarSeg() {
+    ORDEN.forEach(function (k) {
+      var s = $('#ip-seg-filtros small[data-n="' + k + '"]');
+      if (s) s.textContent = $$('.ip-rep[data-estado="' + k + '"]').length;
+    });
+  }
+  $('#ip-seg-filtros').addEventListener('click', function (e) {
+    var b = e.target.closest('.ip-chip');
+    if (!b) return;
+    filtroSeg = b.dataset.f;
+    $$('#ip-seg-filtros .ip-chip').forEach(function (c) { c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); });
+    aplicarSeg();
+  });
+  contarSeg();
+  aplicarSeg();
+
+  var csrf = (document.querySelector('input[name=csrfmiddlewaretoken]') || {}).value || '';
+  var bell = $('#ip-bell'), panelAv = $('#ip-avisos');
+
+  function pendientesAviso() {
+    return $$('.ip-rep[data-estado="finalizado"][data-leido="0"]');
+  }
+
+  function pintarAvisos() {
+    var items = pendientesAviso();
+    var c = $('#ip-bell-count');
+    c.hidden = !items.length;
+    c.textContent = items.length;
+    bell.classList.toggle('tiene', items.length > 0);
+
+    var lista = $('#ip-avisos-lista');
+    if (!items.length) { lista.innerHTML = '<p class="vacio">No hay avisos nuevos de mantenimiento terminado.</p>'; return; }
+    lista.innerHTML = '';
+    items.forEach(function (r) {
+      var d = document.createElement('div');
+      d.className = 'ip-item';
+      var t = document.createElement('strong');
+      t.textContent = $('header strong', r).textContent;
+      var p = document.createElement('p');
+      p.textContent = (r.dataset.tipo === 'vias' ? 'Mantenimiento vial terminado' : 'Mantenimiento de flotas terminado') + ' · ' + $('.ip-motivo', r).textContent;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn-ghost'; b.textContent = 'Marcar como visto';
+      b.addEventListener('click', function () {
+        r.dataset.leido = '1';
+        var fd = new FormData();
+        fd.append('accion', 'aviso_visto');
+        fd.append('id', r.dataset.id);
+        fd.append('csrfmiddlewaretoken', csrf);
+        fetch(location.pathname + location.search, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        pintarAvisos();
+      });
+      d.appendChild(t); d.appendChild(p); d.appendChild(b);
+      lista.appendChild(d);
+    });
+  }
+
+  function cerrarAvisos() {
+    panelAv.hidden = true;
+    bell.setAttribute('aria-expanded', 'false');
+  }
+  bell.addEventListener('click', function () {
+    var abrir = panelAv.hidden;
+    panelAv.hidden = !abrir;
+    bell.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  });
+  $('#ip-avisos-x').addEventListener('click', cerrarAvisos);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarAvisos(); });
+  document.addEventListener('click', function (e) {
+    if (!panelAv.hidden && !panelAv.contains(e.target) && !bell.contains(e.target)) cerrarAvisos();
+  });
+
+  pintarAvisos();
+})();
+</script>
 {% endblock %}
