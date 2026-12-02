@@ -1,0 +1,149 @@
+/* Atención al usuario · estilos del módulo (todo vive dentro de .au) */
+.au{--sis:#4FBFE0;color:var(--texto)}
+.au *{box-sizing:border-box}
+
+.au-cab{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem;margin-bottom:1rem}
+.au-cab h2{margin:0;font-size:1.15rem}
+.au-cab p{margin:0;font-size:.84rem}
+
+/* 1 · Selector desplegable de transportes */
+.au-selector{position:relative}
+.au-toggle{
+  display:flex;align-items:center;gap:.75rem;width:100%;text-align:left;
+  padding:.7rem .9rem;border:1px solid var(--linea);border-radius:10px;
+  background:var(--fondo);color:var(--texto);cursor:pointer;
+}
+.au-toggle:hover,.au-toggle[aria-expanded="true"]{border-color:var(--sis)}
+.au-actual{display:flex;align-items:center;gap:.7rem;flex:1;min-width:0}
+.au-actual b{display:block;font-size:.95rem;line-height:1.3}
+.au-actual small{display:block;color:var(--suave);font-size:.76rem}
+.au-chev{flex:none;color:var(--suave);transition:transform .18s}
+.au-toggle[aria-expanded="true"] .au-chev{transform:rotate(180deg)}
+
+.au-lista{
+  position:absolute;z-index:20;left:0;right:0;margin-top:.4rem;padding:.5rem;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:.35rem;
+  max-height:60vh;overflow:auto;
+  background:var(--papel);border:1px solid var(--linea);border-radius:10px;
+  box-shadow:0 16px 32px rgba(0,0,0,.16);
+}
+.au-lista[hidden]{display:none}
+.au-sis{
+  display:flex;align-items:center;gap:.55rem;padding:.45rem .5rem;
+  border:1px solid transparent;border-radius:8px;background:none;color:var(--texto);
+  font-size:.86rem;text-align:left;cursor:pointer;
+}
+.au-sis:hover{background:var(--fondo);border-color:var(--sis)}
+.au-sis.activo{background:var(--fondo);border-color:var(--sis);font-weight:600}
+
+/* Icono: logotipo de internet y, si no carga, la inicial en el color del sistema */
+.au-ico{
+  position:relative;flex:none;display:grid;place-items:center;
+  width:2.2rem;height:2.2rem;border-radius:50%;overflow:hidden;background:var(--fondo);
+}
+.au-ico img{position:relative;z-index:1;width:1.55rem;height:1.55rem;object-fit:contain;display:block}
+.au-ico img.roto{display:none}
+.au-ico b{
+  position:absolute;inset:0;display:grid;place-items:center;
+  background:var(--sis);color:#fff;border-radius:50%;
+  font:700 .58rem/1 var(--f1);letter-spacing:.01em;
+}
+
+/* 2 · Pasos (datos / evidencia) + botón de mapa */
+.au-pasos{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin:1rem 0 .9rem;padding-bottom:.7rem;border-bottom:1px solid var(--linea)}
+.au-paso{
+  display:inline-flex;align-items:center;gap:.35rem;
+  background:none;border:1px solid var(--linea);border-radius:99px;
+  padding:.4rem .85rem;font-size:.85rem;color:var(--texto);cursor:pointer;
+}
+.au-paso:hover{border-color:var(--sis)}
+.au-paso.activo{background:var(--c);color:var(--on);border-color:var(--c)}
+.au-cuenta{
+  display:inline-grid;place-items:center;min-width:1.15rem;height:1.15rem;padding:0 .3rem;
+  border-radius:99px;background:var(--c);color:var(--on);font-size:.7rem;font-weight:700;
+}
+.au-paso.activo .au-cuenta{background:var(--on);color:var(--c)}
+.au-cuenta[hidden]{display:none}
+
+.au-mapa{
+  display:inline-flex;align-items:center;gap:.45rem;margin-left:auto;
+  background:none;border:0;color:var(--texto);font-size:.85rem;font-weight:600;cursor:pointer;
+}
+.au-mapa-ico{
+  display:grid;place-items:center;width:2.4rem;height:2.1rem;
+  background:var(--c);color:var(--on);
+  clip-path:polygon(0 14%,33% 0,66% 14%,100% 0,100% 86%,67% 100%,33% 86%,0 100%);
+}
+.au-mapa:hover .au-mapa-ico{filter:brightness(1.15)}
+
+/* Vista de datos */
+.au-vista[hidden]{display:none}
+.au-ayuda{font-size:.8rem;margin:.2rem 0 .6rem}
+.au-limite{margin-top:.6rem;font-size:.76rem}
+
+/* Vista de evidencia */
+.au-evi{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem}
+.au .au-evi-btn{
+  position:relative;display:flex;flex-direction:column;align-items:center;gap:.3rem;
+  margin:0;padding:1.1rem .8rem;text-align:center;
+  border:2px dashed var(--linea);border-radius:10px;background:var(--fondo);
+  color:var(--texto);font-size:.88rem;font-weight:600;cursor:pointer;
+}
+.au-evi-btn:hover{border-color:var(--c);color:var(--c)}
+.au-evi-btn small{font-weight:400;font-size:.74rem;color:var(--suave)}
+.au-evi-btn svg{color:var(--c)}
+.au-evi-btn input[type="file"]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+.au-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(6rem,1fr));gap:.5rem;margin-top:.85rem}
+.au-thumbs:empty{display:none}
+.au-thumb{position:relative;aspect-ratio:1;border:1px solid var(--linea);border-radius:8px;overflow:hidden;background:var(--fondo)}
+.au-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.au-thumb button{
+  position:absolute;top:.25rem;right:.25rem;width:1.4rem;height:1.4rem;
+  border:0;border-radius:50%;background:rgba(10,10,10,.75);color:#fff;
+  font-size:.9rem;line-height:1;display:grid;place-items:center;cursor:pointer;
+}
+
+/* Pie y resumen */
+.au-pie{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem}
+.au .btn-c{margin-top:14px}
+.au-nota{font-size:.82rem;font-weight:600;color:#D2112D}
+
+.au-resumen{
+  margin-top:1rem;padding:.9rem 1.1rem;
+  border:1px solid var(--linea);border-left:5px solid var(--c);border-radius:0 10px 10px 0;
+  background:var(--fondo);
+}
+.au-resumen[hidden]{display:none}
+.au-resumen h3{margin:0 0 .5rem;font-size:.95rem}
+.au-resumen dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem .9rem;margin:0;font-size:.87rem}
+.au-resumen dt{font-weight:600;color:var(--suave)}
+.au-resumen dd{margin:0;overflow-wrap:anywhere}
+.au .au-resumen .btn-ghost{margin-top:.8rem}
+
+/* 3 · Mapa en capa */
+.au-capa{
+  position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:1rem;
+  background:rgba(6,6,6,.74);
+}
+.au-capa[hidden]{display:none}
+.au-caja{
+  display:flex;flex-direction:column;gap:.55rem;padding:1rem;
+  width:min(56rem,96vw);max-height:92vh;overflow:auto;
+  background:var(--papel);border-radius:12px;
+}
+.au-caja-top{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.au-caja-top h3{margin:0;font-size:.98rem}
+.au-x{
+  width:2rem;height:2rem;flex:none;display:grid;place-items:center;
+  border:1px solid var(--linea);border-radius:8px;background:none;color:var(--texto);
+  font-size:1.15rem;line-height:1;cursor:pointer;
+}
+.au-x:hover{border-color:var(--c)}
+.au-caja img{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--linea)}
+.au-caja a{color:var(--c);font-weight:600}
+
+@media (max-width:520px){
+  .au-mapa{margin-left:0;width:100%;justify-content:flex-start;padding-top:.4rem}
+  .au-lista{grid-template-columns:1fr 1fr}
+}
