@@ -334,7 +334,7 @@ def reportes(request):
             enviado_nombre = enviar_reporte_json(nuevo_rep, destino_codigo)
             if enviado_nombre:
                 nuevo_rep["enviado_a"] = enviado_nombre
-                msg = f"Reporte {folio} guardado y enviado por JSON a: {enviado_nombre}."
+                msg = f"Reporte {folio} guardado y enviado a: {enviado_nombre}."
             else:
                 msg = f"Reporte {folio} guardado en bitácora."
 
@@ -352,7 +352,7 @@ def reportes(request):
                 if enviado_nombre:
                     rep["enviado_a"] = enviado_nombre
                     request.session["infra_reportes"] = lista_reportes
-                    request.session["infra_flash"] = f"Reporte {folio} enviado por JSON a {enviado_nombre}."
+                    request.session["infra_flash"] = f"Reporte {folio} a {enviado_nombre}."
             return redirect("/infraestructura/reportes/")
 
     return _render_infra(

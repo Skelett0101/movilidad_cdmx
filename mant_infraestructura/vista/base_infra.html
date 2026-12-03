@@ -341,7 +341,7 @@
   .badge-blue  { background: rgba(59, 130, 246, 0.22); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.5); }
   .badge-gray  { background: rgba(156, 163, 175, 0.22); color: #d1d5db; border: 1px solid rgba(156, 163, 175, 0.4); }
 
-  /* Estilos de mensajes JSON en la Bandeja */
+  /* Estilos de mensajes en la Bandeja */
   .infra-inbox-list {
     display: flex;
     flex-direction: column;
@@ -491,8 +491,8 @@
       }
     });
 
-    // 2. Renderizar mensajes JSON en la Bandeja con botones "Completado" y "Eliminar"
-    function renderizarBandejaJSON() {
+    // 2. Renderizar mensajes en la Bandeja con botones "Completado" y "Eliminar"
+    function renderizarBandeja() {
       const pendEl = document.getElementById("infra-bandeja-json");
       const compEl = document.getElementById("infra-bandeja-comp-json");
       if (!pendEl) return;
@@ -534,7 +534,7 @@
 
       let html = '<div class="infra-inbox-list">';
       if (pendientes.length === 0) {
-        html += '<div style="padding:0.85rem; border-radius:9px; opacity:0.78; font-size:0.86rem; border:1px dashed rgba(128,128,128,0.35);">No tienes mensajes pendientes en tu bandeja JSON.</div>';
+        html += '<div style="padding:0.85rem; border-radius:9px; opacity:0.78; font-size:0.86rem; border:1px dashed rgba(128,128,128,0.35);">No tienes mensajes pendientes en tu bandeja de entrada.</div>';
       } else {
         pendientes.forEach(function (m) {
           const remitente = (m.de_nombre || "Departamento").replace(/</g, "<");
@@ -594,7 +594,7 @@
       contenedor.innerHTML = html;
     }
 
-    renderizarBandejaJSON();
+    renderizarBandeja();
 
     function actualizarContenedorDesdeHTML(htmlText) {
       const parser = new DOMParser();
@@ -610,7 +610,7 @@
         oldScript.replaceWith(newScript);
       });
 
-      renderizarBandejaJSON();
+      renderizarBandeja();
       mostrarNotificacionFlotante();
       return true;
     }
