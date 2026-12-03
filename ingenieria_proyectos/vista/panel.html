@@ -1,5 +1,1652 @@
 {% extends 'core/panel.html' %}
+{% comment %}
+ingenieria_proyectos/vista/panel.html · PANEL PRINCIPAL de Ingeniería de Proyectos
+Autocontenido: menú + mapa + filtros + ruta alterna + botones a los demás reportes + avisos.
+Solo extiende core/panel.html (no se modifica); usa el bloque contenido_depto.
+
+Contexto opcional (todo tiene respaldo; agrega ?demo=1 a la URL para ver ejemplos):
+rutas -> [{id, sistema, nombre, color, ext, ext_dest, estaciones:[{n, lat, lng, fuera}]}]
+avisos -> [{id, titulo, detalle}] mantenimientos FINALIZADOS sin ver
+url_panel, url_mantenimiento, url_rh, url_trafico, url_seguimiento
+-> URLs de los botones. Si no se envían se usan rutas relativas a /ingenieria/:
+mantenimiento/ rh/ trafico/ seguimiento/
+url_aviso_visto -> URL que atiende POST accion=aviso_visto (por defecto, esta página)
+capas_geojson -> [{tipo:'lineas'|'estaciones'|'ciclovias', sistema:'metro'|..., url:'...geojson'}]
+                 Capas oficiales en WGS84 (EPSG:4326) que el navegador descarga. `sistema` es opcional
+                 si el archivo trae el campo SISTEMA. Mexibús se descarta siempre.
+ciclovias -> [{nombre, tipo, tramos:[[[lat,lng],...]]}]  (alternativa a una capa 'ciclovias')
+rutas_alternas -> [{nombre, tramo:[[lat,lng],...], estaciones:n}]  rutas alternas ya guardadas
+POST (accion): ruta_alterna | aviso_visto
+{% endcomment %}
 
 {% block contenido_depto %}
-  <p>Aquí va la pantalla de Ingeniería y proyectos. Edita este archivo.</p>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+  /* Oculta el formulario genérico de notificación de core/panel.html */
+  .contenido-depto + .panel,
+  .panel:has(input[name="accion"][value="enviar"]) {
+    display: none;
+  }
+  /* ===== Ingeniería de Proyectos · estilos compartidos (solo variables del sistema) ===== */
+  .ip {
+    --ip-r: .6rem;
+    margin-bottom: 1.25rem
+  }
+
+  .ip * {
+    min-width: 0
+  }
+
+  .ip-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: .9rem
+  }
+
+  .ip-excl {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .4rem .8rem;
+    border: 2px solid var(--c);
+    border-radius: 999px;
+    font: 600 .78rem var(--f1);
+    letter-spacing: .02em;
+    color: var(--ink);
+    background: var(--panel);
+  }
+
+  .ip-excl i {
+    width: .6rem;
+    height: .6rem;
+    border-radius: 50%;
+    background: var(--c);
+    display: inline-block
+  }
+
+  .ip-spacer {
+    flex: 1
+  }
+
+  /* Botón de avisos */
+  .ip-bell {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    cursor: pointer;
+    padding: .5rem .9rem;
+    border: 2px solid var(--edge);
+    border-radius: var(--ip-r);
+    background: var(--panel);
+    color: var(--ink);
+    font: 600 .88rem var(--f2);
+  }
+
+  .ip-bell:hover {
+    border-color: var(--c)
+  }
+
+  .ip-bell svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: none
+  }
+
+  .ip-bell .ip-count {
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 .35rem;
+    border-radius: 999px;
+    background: #D2112D;
+    color: #fff;
+    font: 700 .72rem/1.35rem var(--f2);
+    text-align: center;
+  }
+
+  .ip-bell .ip-count[hidden] {
+    display: none
+  }
+
+  .ip-bell.tiene {
+    animation: ip-pulso 2.2s ease-in-out infinite
+  }
+
+  @keyframes ip-pulso {
+
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgba(210, 17, 45, .45)
+    }
+
+    50% {
+      box-shadow: 0 0 0 .45rem rgba(210, 17, 45, 0)
+    }
+  }
+
+  /* Campos */
+  .ip label {
+    display: block;
+    margin: .7rem 0 .25rem;
+    font-weight: 600;
+    font-size: .88rem
+  }
+
+  .ip .req::after {
+    content: " *";
+    color: #D2112D
+  }
+
+  .ip input:not([type=checkbox]):not([type=radio]),
+  .ip select,
+  .ip textarea {
+    width: 100%;
+    padding: .55rem .7rem;
+    border: 1.5px solid var(--line);
+    border-radius: .5rem;
+    background: var(--panel);
+    color: var(--ink);
+    font: 400 .95rem var(--f2);
+  }
+
+  .ip textarea {
+    resize: vertical
+  }
+
+  .ip input:focus,
+  .ip select:focus,
+  .ip textarea:focus {
+    border-color: var(--c)
+  }
+
+  .ip-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 0 1rem
+  }
+
+  .ip-help {
+    display: block;
+    margin-top: .25rem;
+    font-size: .8rem;
+    color: var(--mute)
+  }
+
+  .ip-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: 1rem
+  }
+
+  .ip-resp {
+    margin-top: .9rem
+  }
+
+  .ip-resp:empty {
+    display: none
+  }
+
+  .ip h2 {
+    font-family: var(--f1)
+  }
+
+  .ip .ip-lead {
+    color: var(--mute);
+    margin: .2rem 0 .9rem
+  }
+
+  /* Chips (filtros) y etiquetas de estado */
+  .ip-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin: .35rem 0 .6rem
+  }
+
+  .ip-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    cursor: pointer;
+    padding: .3rem .65rem;
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--ink);
+    font: 500 .8rem var(--f2);
+  }
+
+  .ip-chip[aria-pressed="true"] {
+    background: var(--c);
+    color: var(--on);
+    border-color: var(--c)
+  }
+
+  .ip-chip small {
+    opacity: .75
+  }
+
+  .ip-chip[disabled] {
+    opacity: .45;
+    cursor: not-allowed
+  }
+
+  .ip-est {
+    padding: .15rem .6rem;
+    border-radius: 999px;
+    font: 700 .72rem var(--f2);
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: #fff
+  }
+
+  .ip-est.en_proceso {
+    background: #E85A0C
+  }
+
+  .ip-est.resuelto {
+    background: #0059A6
+  }
+
+  .ip-est.finalizado {
+    background: #009A44
+  }
+
+  /* Panel de avisos */
+  .ip-avisos {
+    position: fixed;
+    z-index: 90;
+    top: 4.6rem;
+    right: 1rem;
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 6rem);
+    overflow: auto;
+    border: 2px solid var(--edge);
+    border-radius: var(--ip-r);
+    background: var(--panel);
+    color: var(--ink);
+    box-shadow: 0 .8rem 2rem rgba(0, 0, 0, .28);
+    padding: 1rem;
+  }
+
+  .ip-avisos[hidden] {
+    display: none
+  }
+
+  .ip-avisos h2 {
+    margin: 0 0 .6rem;
+    font-size: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem
+  }
+
+  .ip-avisos .ip-item {
+    padding: .6rem .7rem;
+    border: 1.5px solid var(--line);
+    border-left: .4rem solid #009A44;
+    border-radius: .5rem;
+    margin-bottom: .5rem
+  }
+
+  .ip-avisos .ip-item p {
+    margin: .2rem 0 .4rem;
+    font-size: .86rem;
+    color: var(--mute)
+  }
+
+  .ip-x {
+    border: 0;
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+    font: 700 1.1rem var(--f2)
+  }
+
+  @media (prefers-reduced-motion:reduce) {
+    .ip-bell.tiene {
+      animation: none
+    }
+  }
+
+  /* Menú de secciones */
+  .dmenu {
+    display: flex;
+    gap: .4rem;
+    overflow-x: auto;
+    margin: 0 0 1rem;
+    padding: 0 0 .4rem;
+    border-bottom: 2px solid var(--line);
+    scrollbar-width: thin
+  }
+
+  .dmenu-item {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    padding: .55rem .95rem;
+    border: 2px solid var(--line);
+    border-radius: .6rem;
+    background: var(--panel);
+    color: var(--ink);
+    font: 600 .86rem var(--f2);
+    text-decoration: none
+  }
+
+  .dmenu-item:hover {
+    border-color: var(--c)
+  }
+
+  .dmenu-item[aria-current="page"] {
+    background: var(--c);
+    color: var(--on);
+    border-color: var(--c)
+  }
+
+  /* ===== Mapa y rutas alternas ===== */
+  #v-mapa {
+    container-type: inline-size
+  }
+
+  .ip-mapa-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start
+  }
+
+  .ip-col-mapa {
+    order: -1;
+    min-width: 0
+  }
+
+  .ip-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: 0 1rem;
+    align-items: start
+  }
+
+  .ip-map {
+    height: clamp(34rem, 80dvh, 64rem);
+    border: 2px solid var(--edge);
+    border-radius: var(--ip-r);
+    overflow: hidden;
+    background: var(--panel);
+    position: relative;
+    z-index: 0
+  }
+
+  .ip-maptools {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: .5rem
+  }
+
+  .ip-map-msg {
+    padding: 1.5rem;
+    color: var(--mute)
+  }
+
+  @container (min-width:64rem) {
+    .ip-mapa-grid {
+      grid-template-columns: minmax(0, 19rem) minmax(0, 1fr)
+    }
+
+    .ip-col-mapa {
+      order: 0
+    }
+
+    .ip-side {
+      grid-template-columns: minmax(0, 1fr)
+    }
+  }
+
+  /* Vista ampliada: el mapa ocupa toda la ventana junto con sus controles */
+  #v-mapa.ip-full {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    overflow: auto;
+    background: var(--bg);
+    padding: .75rem 1rem
+  }
+
+  #v-mapa.ip-full .ip-mapa-grid {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr)
+  }
+
+  #v-mapa.ip-full .ip-col-mapa {
+    order: 0
+  }
+
+  #v-mapa.ip-full .ip-side {
+    grid-template-columns: minmax(0, 1fr)
+  }
+
+  #v-mapa.ip-full .ip-map {
+    height: calc(100dvh - 5.5rem)
+  }
+
+  :root[data-theme="dark"] .ip-map .leaflet-tile-pane {
+    filter: invert(.92) hue-rotate(180deg) brightness(.92) contrast(.9)
+  }
+
+  @media (prefers-color-scheme:dark) {
+    :root:not([data-theme="light"]) .ip-map .leaflet-tile-pane {
+      filter: invert(.92) hue-rotate(180deg) brightness(.92) contrast(.9)
+    }
+  }
+
+  .ip-lineas {
+    max-height: 13rem;
+    overflow: auto;
+    border: 1.5px solid var(--line);
+    border-radius: .5rem;
+    padding: .3rem .5rem;
+    background: var(--panel)
+  }
+
+  .ip-lineas label {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: .2rem 0;
+    font-weight: 500;
+    font-size: .84rem
+  }
+
+  .ip-lineas input {
+    width: auto
+  }
+
+  .ip-sw {
+    width: .9rem;
+    height: .9rem;
+    border-radius: .2rem;
+    flex: none;
+    border: 1px solid rgba(0, 0, 0, .25)
+  }
+
+  .ip-tag-ext {
+    display: inline-block;
+    padding: .05rem .45rem;
+    border-radius: 999px;
+    margin-left: .25rem;
+    font: 700 .66rem var(--f2);
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    background: #E85A0C;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  .ip-afect {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    margin-top: .3rem
+  }
+
+  .ip-afect span {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .2rem .5rem;
+    border-radius: .4rem;
+    background: rgba(210, 17, 45, .12);
+    border: 1px solid rgba(210, 17, 45, .5);
+    font-size: .78rem;
+  }
+
+  .ip-afect button {
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    padding: 0 .1rem;
+    font-weight: 700
+  }
+
+  .ip-guardadas {
+    list-style: none;
+    margin: .5rem 0 0;
+    padding: 0
+  }
+
+  .ip-guardadas li {
+    padding: .55rem .65rem;
+    border: 1.5px solid var(--line);
+    border-radius: .5rem;
+    margin-bottom: .4rem;
+    background: var(--panel);
+    font-size: .85rem
+  }
+
+  .ip-guardadas li button {
+    margin-top: .3rem
+  }
+
+  .ip-reportes-lista {
+    display: grid;
+    gap: .5rem
+  }
+
+  .ip-rep-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    text-decoration: none;
+    text-align: left;
+    padding: .65rem .9rem;
+    border-radius: .5rem;
+    background: var(--c);
+    color: var(--on);
+    font: 600 .9rem var(--f2);
+  }
+
+  .ip-rep-link:hover {
+    filter: brightness(1.08)
+  }
+
+  .ip-rep-link span {
+    font-size: 1.1rem
+  }
+
+  .ip-modo {
+    display: none;
+    margin-top: .6rem;
+    padding: .5rem .7rem;
+    border-radius: .5rem;
+    border: 1.5px dashed var(--c);
+    font-size: .84rem
+  }
+
+  .ip-modo.on {
+    display: block
+  }
+
+  /* Líneas agrupadas, búsqueda y ciclovías */
+  .ip-lineas [hidden] {
+    display: none
+  }
+
+  .ip-grupo {
+    margin: .55rem 0 .15rem;
+    font: 700 .72rem var(--f1);
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--mute)
+  }
+
+  .ip-lineas {
+    max-height: 17rem
+  }
+
+  .ip .ip-toggle {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: .6rem 0 .2rem;
+    cursor: pointer
+  }
+
+  .ip .ip-toggle input {
+    width: auto
+  }
+
+  .ip .ip-toggle small {
+    font-weight: 400;
+    color: var(--mute)
+  }
+
+  .ip-buscar {
+    margin: .3rem 0 .45rem
+  }
+
+  @media (max-width:900px) {
+    .ip-map {
+      height: clamp(24rem, 70dvh, 40rem)
+    }
+
+    #v-mapa.ip-full .ip-mapa-grid {
+      grid-template-columns: minmax(0, 1fr)
+    }
+
+    #v-mapa.ip-full .ip-col-mapa {
+      order: -1
+    }
+
+    #v-mapa.ip-full .ip-map {
+      height: 70dvh
+    }
+  }
+</style>
+
+<section class="ip" id="ip-root" data-aviso-url="{{ url_aviso_visto|default:'' }}">
+
+  <div class="ip-top">
+    <span class="ip-spacer"></span>
+    <button type="button" class="ip-bell" id="ip-bell" aria-expanded="false" aria-controls="ip-avisos"
+      aria-label="Avisos de mantenimiento finalizado">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+      </svg>
+      Avisos
+      <span class="ip-count" id="ip-bell-count" hidden>0</span>
+    </button>
+  </div>
+
+  {# Menú de secciones (propio de Ingeniería: core/panel.html no se modifica) #}
+  <nav class="dmenu" aria-label="Secciones de Ingeniería de Proyectos">
+    <a class="dmenu-item" href="{{ url_panel|default:'./' }}" {% if not seccion_activa or seccion_activa == 'panel' %}aria-current="page"{% endif %}>Mapa y rutas alternas</a>
+    <a class="dmenu-item" href="{{ url_mantenimiento|default:'Mtto/' }}" {% if seccion_activa == 'mantenimiento' %}aria-current="page"{% endif %}>Reporte de mantenimiento</a>
+    <a class="dmenu-item" href="{{ url_rh|default:'rh/' }}" {% if seccion_activa == 'rh' %}aria-current="page"{% endif %}>Reporte de RH</a>
+    <a class="dmenu-item" href="{{ url_trafico|default:'trafico/' }}" {% if seccion_activa == 'trafico' %}aria-current="page"{% endif %}>Reporte de tráfico</a>
+    <a class="dmenu-item" href="{{ url_seguimiento|default:'seguimiento/' }}" {% if seccion_activa == 'seguimiento' %}aria-current="page"{% endif %}>Seguimiento e historial</a>
+  </nav>
+
+  <div id="v-mapa">
+    <div class="ip-mapa-grid">
+      <div class="ip-side">
+        <div class="panel">
+          <h2>Filtros</h2>
+          <p class="ip-lead">Filtra el mapa por sistema o por línea.</p>
+          <strong style="font-size:.85rem">Sistema</strong>
+          <div class="ip-chips" id="ip-sistemas" role="group" aria-label="Filtrar por sistema"></div>
+          <div class="ip-chips">
+            <button type="button" class="ip-chip" id="ip-solo-ext" aria-pressed="false">Solo extensiones
+              (Edomex)</button>
+          </div>
+          <label class="ip-toggle" for="ip-ciclo">
+            <input type="checkbox" id="ip-ciclo" checked>
+            <span class="ip-sw" style="background:#14B8A6" aria-hidden="true"></span>
+            Ciclovías <small id="ip-ciclo-n"></small>
+          </label>
+          <strong style="font-size:.85rem">Líneas</strong>
+          <input type="search" class="ip-buscar" id="ip-buscar" placeholder="Buscar línea…" aria-label="Buscar línea" autocomplete="off">
+          <div class="ip-lineas" id="ip-lineas"></div>
+          <p class="ip-help" id="ip-capas-estado" aria-live="polite"></p>
+          <div class="ip-actions">
+            <button type="button" class="btn-ghost" id="ip-todas">Mostrar todas</button>
+            <button type="button" class="btn-ghost" id="ip-ninguna">Ocultar todas</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Ruta alterna</h2>
+          <p class="ip-lead">Toca estaciones en el mapa para marcarlas como afectadas y traza el tramo alterno.</p>
+          <form id="ip-form-alterna" data-ip-form data-accion="ruta_alterna" method="post" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="ruta_alterna">
+            <input type="hidden" name="estaciones_afectadas" id="ip-alt-est-json">
+            <input type="hidden" name="tramo_alterno" id="ip-alt-tramo-json">
+
+            <label for="ip-alt-linea" class="req">Sistema / línea</label>
+            <select id="ip-alt-linea" name="linea" data-ip-lineas required></select>
+
+            <label>Estaciones afectadas</label>
+            <div class="ip-afect" id="ip-alt-afect"><em class="ip-help">Ninguna seleccionada.</em></div>
+
+            <label>Tramo alterno propuesto</label>
+            <div id="ip-alt-resumen" class="ip-help">Sin trazo.</div>
+            <div class="ip-modo" id="ip-modo">Modo trazo activo: toca el mapa para agregar puntos del tramo alterno.
+            </div>
+            <div class="ip-actions">
+              <button type="button" class="btn-ghost" id="ip-trazar" aria-pressed="false">Trazar sobre el mapa</button>
+              <button type="button" class="btn-ghost" id="ip-deshacer">Deshacer punto</button>
+              <button type="button" class="btn-ghost" id="ip-limpiar">Limpiar</button>
+            </div>
+
+            <label for="ip-alt-motivo" class="req">Motivo</label>
+            <input id="ip-alt-motivo" name="motivo" required>
+            <label for="ip-alt-obs">Observaciones</label>
+            <textarea id="ip-alt-obs" name="observaciones" rows="3"></textarea>
+
+            <div class="ip-actions"><button class="btn-c" type="submit">Guardar ruta alterna</button></div>
+            <div class="ip-resp" aria-live="polite"></div>
+          </form>
+          <ul class="ip-guardadas" id="ip-guardadas"></ul>
+        </div>
+
+      </div>
+
+      <div class="ip-col-mapa">
+        <div class="ip-maptools">
+          <button type="button" class="btn-ghost" id="ip-ampliar" aria-pressed="false">Ampliar mapa</button>
+        </div>
+        <div class="ip-map" id="ip-mapa" role="application" aria-label="Mapa de rutas de transporte público de la CDMX">
+          <div class="ip-map-msg" id="ip-map-msg">Cargando mapa…</div>
+        </div>
+        <p class="ip-help">Trazos esquemáticos con referencia geográfica aproximada. Las rutas hacia el Estado de México
+          se muestran con la etiqueta <span class="ip-tag-ext">Extensión</span> y el tramo exterior en línea punteada.
+        </p>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+{# Panel de avisos de mantenimiento finalizado #}
+<aside class="ip-avisos" id="ip-avisos" hidden aria-label="Avisos de mantenimiento finalizado">
+  <div hidden>{% csrf_token %}</div>
+  <h2>Mantenimientos finalizados <button type="button" class="ip-x" id="ip-avisos-x"
+      aria-label="Cerrar avisos">×</button></h2>
+  <div id="ip-avisos-lista"></div>
+</aside>
+
+{% if rutas %}{{ rutas|json_script:"ip-rutas-data" }}{% endif %}
+{% if avisos %}{{ avisos|json_script:"ip-avisos-data" }}{% endif %}
+{% if capas_geojson %}{{ capas_geojson|json_script:"ip-capas-data" }}{% endif %}
+{% if ciclovias %}{{ ciclovias|json_script:"ip-ciclovias-data" }}{% endif %}
+{% if rutas_alternas %}{{ rutas_alternas|json_script:"ip-alternas-data" }}{% endif %}
+
+<script>
+  /* ===== Núcleo compartido: window.IP =====
+     Las vistas lo usan para: RUTAS, rutaPorId, etiqueta, esc, $, $$, leerJSON,
+     validar[accion] / exito[accion] (ganchos de formularios) y fijarAvisos(). */
+  (function () {
+    'use strict';
+
+    var $ = function (s, c) { return (c || document).querySelector(s); };
+    var $$ = function (s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); };
+    var DEMO = /[?&]demo=1(&|$)/.test(location.search);
+
+    function esc(t) {
+      return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function leerJSON(id) {
+      var el = document.getElementById(id);
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    }
+
+    /* ---------------------------------------------------------------
+       DATOS · si la vista envía `rutas` se usan; si no, trazo de ejemplo.
+       Mexibús queda excluido siempre (filtro defensivo).
+    --------------------------------------------------------------- */
+    var SISTEMAS = {
+      metro: 'Metro', metrobus: 'Metrobús', cablebus: 'Cablebús', teleferico: 'Teleférico',
+      rtp: 'RTP', trolebus: 'Trolebús', tren_ligero: 'Tren Ligero', suburbano: 'Suburbano'
+    };
+
+    var EJEMPLO = [
+      {
+        id: 'm1', sistema: 'metro', nombre: 'Línea 1', color: '#E8559F', estaciones: [
+          { n: 'Observatorio', lat: 19.3985, lng: -99.2003 }, { n: 'Tacubaya', lat: 19.4021, lng: -99.1872 },
+          { n: 'Chapultepec', lat: 19.4208, lng: -99.1760 }, { n: 'Insurgentes', lat: 19.4233, lng: -99.1630 },
+          { n: 'Balderas', lat: 19.4273, lng: -99.1490 }, { n: 'Pino Suárez', lat: 19.4256, lng: -99.1330 },
+          { n: 'San Lázaro', lat: 19.4301, lng: -99.1146 }, { n: 'Pantitlán', lat: 19.4157, lng: -99.0725 }]
+      },
+      {
+        id: 'm2', sistema: 'metro', nombre: 'Línea 2', color: '#0059A6', estaciones: [
+          { n: 'Cuatro Caminos', lat: 19.4595, lng: -99.2158 }, { n: 'Tacuba', lat: 19.4590, lng: -99.1878 },
+          { n: 'Hidalgo', lat: 19.4377, lng: -99.1470 }, { n: 'Zócalo/Tenochtitlan', lat: 19.4325, lng: -99.1318 },
+          { n: 'Pino Suárez', lat: 19.4256, lng: -99.1330 }, { n: 'Chabacano', lat: 19.4090, lng: -99.1350 },
+          { n: 'Tasqueña', lat: 19.3440, lng: -99.1397 }]
+      },
+      {
+        id: 'm3', sistema: 'metro', nombre: 'Línea 3', color: '#7CB82F', estaciones: [
+          { n: 'Indios Verdes', lat: 19.4950, lng: -99.1200 }, { n: 'La Raza', lat: 19.4690, lng: -99.1360 },
+          { n: 'Hidalgo', lat: 19.4377, lng: -99.1470 }, { n: 'Juárez', lat: 19.4325, lng: -99.1480 },
+          { n: 'Centro Médico', lat: 19.4070, lng: -99.1550 }, { n: 'Zapata', lat: 19.3700, lng: -99.1650 },
+          { n: 'Universidad', lat: 19.3240, lng: -99.1740 }]
+      },
+      {
+        id: 'mA', sistema: 'metro', nombre: 'Línea A', color: '#8A3F96', ext: true, ext_dest: 'La Paz, Edomex', estaciones: [
+          { n: 'Pantitlán', lat: 19.4157, lng: -99.0725 }, { n: 'Santa Marta', lat: 19.3590, lng: -99.0580 },
+          { n: 'La Paz', lat: 19.3519, lng: -99.0268, fuera: true }]
+      },
+      {
+        id: 'mB', sistema: 'metro', nombre: 'Línea B', color: '#7D8A7D', ext: true, ext_dest: 'Ciudad Azteca, Edomex', estaciones: [
+          { n: 'Buenavista', lat: 19.4466, lng: -99.1530 }, { n: 'Garibaldi', lat: 19.4430, lng: -99.1390 },
+          { n: 'San Lázaro', lat: 19.4301, lng: -99.1146 }, { n: 'Oceanía', lat: 19.4455, lng: -99.0880 },
+          { n: 'Ciudad Azteca', lat: 19.5300, lng: -99.0230, fuera: true }]
+      },
+      {
+        id: 'mb1', sistema: 'metrobus', nombre: 'Línea 1', color: '#D2112D', estaciones: [
+          { n: 'Indios Verdes', lat: 19.4950, lng: -99.1180 }, { n: 'Reforma', lat: 19.4300, lng: -99.1600 },
+          { n: 'Chilpancingo', lat: 19.4060, lng: -99.1700 }, { n: 'Perisur', lat: 19.3055, lng: -99.1850 },
+          { n: 'El Caminero', lat: 19.2849, lng: -99.1775 }]
+      },
+      {
+        id: 'cb1', sistema: 'cablebus', nombre: 'Línea 1', color: '#E85A0C', estaciones: [
+          { n: 'Indios Verdes', lat: 19.4980, lng: -99.1180 }, { n: 'Campos Revolución', lat: 19.5130, lng: -99.1250 },
+          { n: 'Cuautepec', lat: 19.5400, lng: -99.1500 }]
+      },
+      {
+        id: 'cb2', sistema: 'cablebus', nombre: 'Línea 2', color: '#4FBFE0', estaciones: [
+          { n: 'Constitución de 1917', lat: 19.3460, lng: -99.0620 }, { n: 'Santa Marta', lat: 19.3590, lng: -99.0580 }]
+      },
+      {
+        id: 'tl', sistema: 'tren_ligero', nombre: 'Tren Ligero', color: '#0059A6', estaciones: [
+          { n: 'Tasqueña', lat: 19.3440, lng: -99.1397 }, { n: 'Estadio Azteca', lat: 19.3030, lng: -99.1500 },
+          { n: 'Huipulco', lat: 19.2980, lng: -99.1400 }, { n: 'Xochimilco', lat: 19.2587, lng: -99.1057 }]
+      },
+      {
+        id: 'tr1', sistema: 'trolebus', nombre: 'Eje Central', color: '#009A44', estaciones: [
+          { n: 'Central del Norte', lat: 19.4803, lng: -99.1357 }, { n: 'Hidalgo', lat: 19.4380, lng: -99.1460 },
+          { n: 'Tasqueña', lat: 19.3440, lng: -99.1397 }]
+      },
+      {
+        id: 'sub', sistema: 'suburbano', nombre: 'Tren Suburbano', color: '#7CB82F', ext: true, ext_dest: 'Cuautitlán, Edomex', estaciones: [
+          { n: 'Buenavista', lat: 19.4466, lng: -99.1530 }, { n: 'Tlalnepantla', lat: 19.5320, lng: -99.1930, fuera: true },
+          { n: 'Cuautitlán', lat: 19.6700, lng: -99.1900, fuera: true }]
+      },
+      {
+        id: 'rtp1', sistema: 'rtp', nombre: 'Corredor Reforma (ejemplo)', color: '#8A3F96', estaciones: [
+          { n: 'Cuatro Caminos', lat: 19.4595, lng: -99.2158 }, { n: 'Chapultepec', lat: 19.4208, lng: -99.1760 },
+          { n: 'Zócalo', lat: 19.4325, lng: -99.1318 }]
+      }
+    ];
+
+    function noMexibus(r) { return !/mexib/i.test([r.id, r.sistema, r.nombre].join(' ')); }
+
+    var CAPAS = leerJSON('ip-capas-data') || [];
+    /* Con capas oficiales configuradas se espera a que carguen; el trazo de ejemplo es solo respaldo */
+    var RUTAS = (leerJSON('ip-rutas-data') || (CAPAS.length ? [] : EJEMPLO)).filter(noMexibus);
+    var rutaPorId = {};
+    RUTAS.forEach(function (r) { rutaPorId[r.id] = r; });
+
+    function etiqueta(r) {
+      return (SISTEMAS[r.sistema] || r.sistema) + ' · ' + r.nombre + (r.ext ? ' (Extensión)' : '');
+    }
+
+    var IP = window.IP = {
+      $: $, $$: $$, esc: esc, leerJSON: leerJSON, DEMO: DEMO,
+      SISTEMAS: SISTEMAS, RUTAS: RUTAS, rutaPorId: rutaPorId, etiqueta: etiqueta,
+      EJEMPLO: EJEMPLO, CAPAS: CAPAS,
+      validar: {},   // IP.validar.<accion> = function (form) -> texto de error | null
+      exito: {},     // IP.exito.<accion>   = function (form) { ... }  (antes de limpiar el formulario)
+      avisos: []
+    };
+
+    /* ---------------------------------------------------------------
+       SELECTS DE LÍNEA / ESTACIÓN (alimentados por el mismo dataset)
+    --------------------------------------------------------------- */
+    function opcion(valor, texto) {
+      var o = document.createElement('option');
+      o.value = valor; o.textContent = texto;
+      return o;
+    }
+    function llenarSelects() {
+      $$('select[data-ip-lineas]').forEach(function (sel) {
+        var actual = sel.value;
+        sel.innerHTML = '';
+        sel.appendChild(opcion('', 'Selecciona…'));
+        RUTAS.forEach(function (r) { sel.appendChild(opcion(r.id, etiqueta(r))); });
+        if (actual && rutaPorId[actual]) sel.value = actual;
+
+        if (sel.dataset.estaciones && !sel.dataset.ligado) {
+          sel.dataset.ligado = '1';
+          var dl = document.getElementById(sel.dataset.estaciones);
+          sel.addEventListener('change', function () {
+            dl.innerHTML = '';
+            var r = rutaPorId[sel.value];
+            if (r) r.estaciones.forEach(function (s) {
+              var o = document.createElement('option'); o.value = s.n; dl.appendChild(o);
+            });
+          });
+        }
+      });
+    }
+    llenarSelects();
+
+    /* Agrega (o reemplaza por id) rutas ya cargadas; RUTAS y rutaPorId se modifican en el mismo objeto */
+    IP.agregarRutas = function (lista) {
+      (lista || []).filter(noMexibus).forEach(function (r) {
+        var i = RUTAS.findIndex(function (x) { return x.id === r.id; });
+        if (i >= 0) RUTAS[i] = r; else RUTAS.push(r);
+      });
+      Object.keys(rutaPorId).forEach(function (k) { delete rutaPorId[k]; });
+      RUTAS.forEach(function (r) { rutaPorId[r.id] = r; });
+      llenarSelects();
+    };
+
+    /* ---------------------------------------------------------------
+       ENVÍO DE FORMULARIOS (fetch + confirmación .aviso)
+    --------------------------------------------------------------- */
+    function aviso(cont, tipo, texto) {
+      cont.innerHTML = '';
+      var d = document.createElement('div');
+      d.className = 'aviso ' + tipo;
+      d.setAttribute('role', tipo === 'error' ? 'alert' : 'status');
+      d.textContent = texto;
+      cont.appendChild(d);
+    }
+    IP.aviso = aviso;
+
+    var CONFIRMA = {
+      ruta_alterna: 'Ruta alterna guardada correctamente.',
+      mantenimiento: 'Reporte de mantenimiento enviado al departamento destino.',
+      rh: 'Reporte de RH registrado correctamente.',
+      trafico: 'Notificación enviada a Tráfico: la línea está lista para operar.'
+    };
+
+    $$('form[data-ip-form]').forEach(function (form) {
+      form.addEventListener('submit', function (e) {
+        var accion = form.dataset.accion;
+        var resp = $('.ip-resp', form);
+        if (!form.checkValidity()) {
+          e.preventDefault();
+          form.reportValidity();
+          aviso(resp, 'error', 'Completa los campos obligatorios.');
+          return;
+        }
+        var error = IP.validar[accion] && IP.validar[accion](form);
+        if (error) {
+          e.preventDefault();
+          aviso(resp, 'error', error);
+        }
+        // Si no hay error, NO llamamos e.preventDefault(): Django procesa el POST y recarga con messages.success
+      });
+    });
+
+    /* ---------------------------------------------------------------
+       AVISOS · mantenimientos FINALIZADOS sin ver
+    --------------------------------------------------------------- */
+    var bell = $('#ip-bell'), panelAv = $('#ip-avisos');
+    var urlAviso = $('#ip-root').dataset.avisoUrl || (location.pathname + location.search);
+    var tokenEl = document.querySelector('input[name=csrfmiddlewaretoken]');
+    var csrf = tokenEl ? tokenEl.value : '';
+
+    function pintarAvisos() {
+      var items = IP.avisos;
+      var c = $('#ip-bell-count');
+      c.hidden = !items.length;
+      c.textContent = items.length;
+      bell.classList.toggle('tiene', items.length > 0);
+
+      var lista = $('#ip-avisos-lista');
+      lista.innerHTML = '';
+      if (!items.length) {
+        var v = document.createElement('p');
+        v.className = 'vacio';
+        v.textContent = 'No hay avisos nuevos de mantenimiento finalizado.';
+        lista.appendChild(v);
+        return;
+      }
+      items.forEach(function (a) {
+        var d = document.createElement('div');
+        d.className = 'ip-item';
+        var t = document.createElement('strong'); t.textContent = a.titulo || '';
+        var p = document.createElement('p'); p.textContent = a.detalle || '';
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn-ghost'; b.textContent = 'Marcar como visto';
+        b.addEventListener('click', function () {
+          IP.avisos = IP.avisos.filter(function (x) { return x !== a; });
+          var fd = new FormData();
+          fd.append('accion', 'aviso_visto');
+          fd.append('id', a.id);
+          fd.append('csrfmiddlewaretoken', csrf);
+          fetch(urlAviso, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+          pintarAvisos();
+        });
+        d.appendChild(t); d.appendChild(p); d.appendChild(b);
+        lista.appendChild(d);
+      });
+    }
+    IP.fijarAvisos = function (arr) { IP.avisos = arr || []; pintarAvisos(); };
+
+    function cerrarAvisos() {
+      panelAv.hidden = true;
+      bell.setAttribute('aria-expanded', 'false');
+    }
+    bell.addEventListener('click', function () {
+      var abrir = panelAv.hidden;
+      panelAv.hidden = !abrir;
+      bell.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    });
+    $('#ip-avisos-x').addEventListener('click', cerrarAvisos);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrarAvisos(); });
+    document.addEventListener('click', function (e) {
+      if (!panelAv.hidden && !panelAv.contains(e.target) && !bell.contains(e.target)) cerrarAvisos();
+    });
+
+    IP.fijarAvisos(leerJSON('ip-avisos-data') || (DEMO ? [
+      { id: 'd3', titulo: 'Pantitlán · Metro · Línea A', detalle: 'Mantenimiento vial finalizado · Cambio de riel' }
+    ] : []));
+  })();
+</script>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  (function () {
+    'use strict';
+
+    var IP = window.IP, $ = IP.$, $$ = IP.$$, esc = IP.esc;
+    var RUTAS = IP.RUTAS, SISTEMAS = IP.SISTEMAS, rutaPorId = IP.rutaPorId, etiqueta = IP.etiqueta;
+
+    var ZOOM_ESTACIONES = 12;    // con muchas estaciones, se dibujan a partir de este zoom
+    var MUCHAS = 300;
+    var COLOR_CICLO = '#14B8A6';
+
+    var mapa = null;
+    var visibles = {};           // id de ruta -> bool
+    var capas = {};              // id de ruta -> { lineas: L.layerGroup, estaciones: L.layerGroup }
+    var sistemaActivo = null;    // null = todos
+    var soloExt = false;
+    var afectadas = {};          // "idRuta|estacion" -> {ruta, estacion}
+    var marcadores = {};         // "idRuta|estacion" -> circleMarker
+    var puntosAlt = [];
+    var lineaAlt = null;
+    var modoTrazo = false;
+    var guardadas = IP.leerJSON('ip-alternas-data') || [];   // rutas alternas ya guardadas en el servidor
+    var capaAlternas = null;
+    var capaCiclo = null;
+    var cicloVisible = true;
+    var ciclos = [];             // [{nombre, tipo, tramos: [[[lat,lng],...], ...]}]
+
+    var CICLO_EJEMPLO = [
+      { nombre: 'Paseo de la Reforma (ejemplo)', tramos: [[[19.4241, -99.1813], [19.4270, -99.1676], [19.4317, -99.1553], [19.4362, -99.1465]]] }
+    ];
+
+    /* ---------------------------------------------------------------
+       UTILIDADES DE DATOS ABIERTOS (GeoJSON en WGS84 / EPSG:4326)
+    --------------------------------------------------------------- */
+    function sinAcentos(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+    function slug(t) { return sinAcentos(t).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
+
+    /* Lee la primera propiedad existente (sin distinguir mayúsculas ni acentos) */
+    function prop(p, claves) {
+      var nombres = Object.keys(p || {});
+      for (var i = 0; i < claves.length; i++) {
+        for (var j = 0; j < nombres.length; j++) {
+          if (sinAcentos(nombres[j]).toLowerCase() === claves[i]) {
+            var v = p[nombres[j]];
+            if (v != null && String(v).trim() !== '') return String(v).trim();
+          }
+        }
+      }
+      return '';
+    }
+
+    function sistemaDe(t) {
+      t = sinAcentos(t).toLowerCase();
+      if (/mexib/.test(t)) return 'mexibus';
+      if (/metrobus/.test(t)) return 'metrobus';
+      if (/cablebus/.test(t)) return 'cablebus';
+      if (/mexicable|teleferico/.test(t)) return 'teleferico';
+      if (/trolebus/.test(t)) return 'trolebus';
+      if (/tren ligero|ligero/.test(t)) return 'tren_ligero';
+      if (/suburbano/.test(t)) return 'suburbano';
+      if (/\brtp\b|red de transporte/.test(t)) return 'rtp';
+      if (/metro|stc|transporte colectivo/.test(t)) return 'metro';
+      return '';
+    }
+
+    /* "1", "L1", "Línea 1", "linea a" -> "Línea 1" / "Línea A"; cualquier otro texto se respeta */
+    function normLinea(raw) {
+      var s = String(raw).trim();
+      var m = sinAcentos(s).match(/^(?:linea\s*|l\s*-?\s*)?(\d+|[a-z])$/i);
+      return m ? 'Línea ' + m[1].toUpperCase() : s;
+    }
+
+    var COLORES = {
+      metro: { '1': '#F04E98', '2': '#0072BC', '3': '#AF9800', '4': '#6DBFB8', '5': '#FFD100', '6': '#DA291C', '7': '#E87722', '8': '#009A44', '9': '#5B3A29', '12': '#C5A200', 'a': '#981D97', 'b': '#9AA39A' },
+      metrobus: { '1': '#CD1F2D', '2': '#7C3F9B', '3': '#7FB241', '4': '#F7941D', '5': '#0072CE', '6': '#E5338A', '7': '#2E9B3F' },
+      cablebus: { '1': '#E85A0C', '2': '#4FBFE0', '3': '#7CB82F' }
+    };
+    var FIJOS = { tren_ligero: '#0059A6', suburbano: '#7CB82F', teleferico: '#D2112D' };
+    var PALETA = ['#E85A0C', '#4FBFE0', '#009A44', '#7CB82F', '#D2112D', '#0059A6', '#8A3F96', '#E8559F'];
+
+    function colorDe(sis, label, p) {
+      var c = prop(p, ['color', 'colour', 'route_color']);
+      if (c) { c = '#' + c.replace(/^#/, ''); if (/^#[0-9a-f]{6}$/i.test(c)) return c; }
+      var m = sinAcentos(label).toLowerCase().match(/(?:^|\s)(\d+|[ab])$/);
+      if (m && COLORES[sis] && COLORES[sis][m[1]]) return COLORES[sis][m[1]];
+      if (FIJOS[sis]) return FIJOS[sis];
+      var h = 0;
+      for (var i = 0; i < label.length; i++) h = (h * 31 + label.charCodeAt(i)) >>> 0;
+      return PALETA[h % PALETA.length];
+    }
+
+    var ALCALDIAS = /(cuauhtemoc|coyoacan|madero|alvaro obregon|benito juarez|miguel hidalgo|venustiano|magdalena|azcapotzalco|iztacalco|iztapalapa|milpa alta|tlahuac|tlalpan|xochimilco|cuajimalpa)/;
+    /* Estación fuera de la CDMX: el municipio/alcaldía no es una de las 16 alcaldías */
+    function esFuera(p) {
+      var v = prop(p, ['alcaldias', 'alcaldia', 'municipio', 'delegacion']);
+      if (!v) return false;
+      var t = sinAcentos(v).toLowerCase();
+      return !ALCALDIAS.test(t) || /edomex|estado de mexico/.test(t);
+    }
+
+    /* Respaldo cuando los datos no traen alcaldía/municipio */
+    function extDestino(sis, label) {
+      var l = sinAcentos(label).toLowerCase();
+      if (sis === 'metro' && l === 'linea a') return 'La Paz, Edomex';
+      if (sis === 'metro' && l === 'linea b') return 'Ciudad Azteca, Edomex';
+      if (sis === 'suburbano') return 'Cuautitlán, Edomex';
+      if (sis === 'teleferico') return 'Ecatepec, Edomex';
+      return '';
+    }
+
+    function ll(c) {
+      var lat = +c[1], lng = +c[0];
+      if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        throw new Error('el archivo no está en coordenadas WGS84 (EPSG:4326)');
+      }
+      return [lat, lng];
+    }
+    function polilineas(g) {
+      if (!g) return [];
+      if (g.type === 'LineString') return [g.coordinates.map(ll)];
+      if (g.type === 'MultiLineString') return g.coordinates.map(function (l) { return l.map(ll); });
+      if (g.type === 'GeometryCollection') {
+        return (g.geometries || []).reduce(function (a, x) { return a.concat(polilineas(x)); }, []);
+      }
+      return [];
+    }
+
+    function rutaDe(acc, sis, label, p) {
+      var id = sis + '_' + slug(label);
+      if (!acc[id]) acc[id] = { id: id, sistema: sis, nombre: label, color: colorDe(sis, label, p), estaciones: [], trazo: [], ext: false };
+      return acc[id];
+    }
+
+    var omitidos = 0;            // elementos de líneas/estaciones sin sistema reconocido
+
+    /* Convierte un GeoJSON en rutas (líneas/estaciones) o en ciclovías. Devuelve cuántos elementos aceptó. */
+    function procesar(c, gj, acc) {
+      var feats = gj && gj.type === 'FeatureCollection' ? gj.features : (gj && gj.type === 'Feature' ? [gj] : []);
+      var n = 0;
+      feats.forEach(function (f) {
+        if (!f || !f.geometry) return;
+        var p = f.properties || {};
+
+        if (c.tipo === 'ciclovias') {
+          var tr = polilineas(f.geometry);
+          if (!tr.length) return;
+          ciclos.push({
+            nombre: prop(p, ['nombre', 'calle', 'via', 'ciclovia', 'name']),
+            tipo: prop(p, ['tipo', 'tipologia', 'clase', 'tipo_ciclo']),
+            tramos: tr
+          });
+          n++;
+          return;
+        }
+
+        var crudo = prop(p, ['sistema', 'servicio', 'modo']);
+        var sis = c.sistema || sistemaDe(crudo);
+        var lineaRaw = prop(p, ['linea', 'ruta', 'route_short_name']);
+        if (!lineaRaw && c.tipo !== 'estaciones') lineaRaw = prop(p, ['nombre', 'name', 'circuito']);
+        if (!sis) sis = sistemaDe(lineaRaw);
+        var todo = sinAcentos([c.url, c.sistema, crudo, lineaRaw, prop(p, ['nombre', 'name'])].join(' ')).toLowerCase();
+        if (sis === 'mexibus' || /mexib/.test(todo)) return;   // Mexibús nunca se incluye
+        if (!sis) { omitidos++; return; }
+        if (!lineaRaw) lineaRaw = sis === 'tren_ligero' ? 'Tren Ligero' : (sis === 'suburbano' ? 'Tren Suburbano' : 'Sin línea');
+
+        if (c.tipo === 'estaciones') {
+          if (f.geometry.type !== 'Point') return;
+          var nombre = prop(p, ['nombre', 'est', 'estacion', 'name', 'stop_name', 'parada']) || 'Estación';
+          var pt = ll(f.geometry.coordinates);
+          var fuera = esFuera(p);
+          lineaRaw.split(/\s*[,;\/]\s*|\s+y\s+/i).forEach(function (l) {
+            if (!l) return;
+            var r = rutaDe(acc, sis, normLinea(l), p);
+            r.estaciones.push({ n: nombre, lat: pt[0], lng: pt[1], fuera: fuera });
+            if (fuera) r.ext = true;
+          });
+          n++;
+        } else {
+          var tr2 = polilineas(f.geometry);
+          if (!tr2.length) return;
+          var r2 = rutaDe(acc, sis, normLinea(lineaRaw), p);
+          tr2.forEach(function (t) { r2.trazo.push(t); });
+          n++;
+        }
+      });
+      return n;
+    }
+
+    function cerrarRutas(acc) {
+      var orden = Object.keys(SISTEMAS);
+      var lista = Object.keys(acc).map(function (k) { return acc[k]; }).filter(function (r) {
+        return r.estaciones.length || r.trazo.length;
+      });
+      lista.forEach(function (r) {
+        if (!r.trazo.length) delete r.trazo;
+        var dest = extDestino(r.sistema, r.nombre);
+        if (dest) r.ext = true;
+        if (r.ext) {
+          var fuera = r.estaciones.filter(function (s) { return s.fuera; });
+          r.ext_dest = dest || (fuera.length ? fuera[fuera.length - 1].n + ', Edomex' : 'Edomex');
+        }
+      });
+      lista.sort(function (a, b) {
+        var d = orden.indexOf(a.sistema) - orden.indexOf(b.sistema);
+        return d || a.nombre.localeCompare(b.nombre, 'es', { numeric: true });
+      });
+      return lista;
+    }
+
+    function inferirTipo(gj) {
+      var f = gj && gj.features && gj.features[0];
+      return f && f.geometry && f.geometry.type === 'Point' ? 'estaciones' : 'lineas';
+    }
+
+    function cargarCapas(cfg, fin) {
+      var acc = {}, errores = [], pend = cfg.length, st = { lineas: 0, estaciones: 0, ciclovias: 0 };
+      cfg.forEach(function (c) {
+        fetch(c.url, { credentials: 'same-origin' })
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (gj) {
+            var tipo = c.tipo || inferirTipo(gj);
+            st[tipo] = (st[tipo] || 0) + procesar(Object.assign({}, c, { tipo: tipo }), gj, acc);
+          })
+          .catch(function (e) { errores.push(String(c.url || '?').split('/').pop() + ' (' + e.message + ')'); })
+          .then(function () { if (--pend === 0) fin(acc, st, errores); });
+      });
+    }
+
+    function normalizarCiclos(arr) {
+      return (arr || []).map(function (c) {
+        return { nombre: c.nombre || '', tipo: c.tipo || '', tramos: c.tramos || (c.coords ? [c.coords] : []) };
+      }).filter(function (c) { return c.tramos.length; });
+    }
+
+    function estado(txt) { $('#ip-capas-estado').textContent = txt; }
+
+    /* ---------------------------------------------------------------
+       FILTROS
+    --------------------------------------------------------------- */
+    function pintarChips() {
+      var html = '<button type="button" class="ip-chip" aria-pressed="' + (sistemaActivo ? 'false' : 'true') + '" data-s="">Todos</button>';
+      Object.keys(SISTEMAS).forEach(function (k) {
+        var n = RUTAS.filter(function (r) { return r.sistema === k; }).length;
+        html += '<button type="button" class="ip-chip" aria-pressed="' + (sistemaActivo === k ? 'true' : 'false') +
+          '" data-s="' + k + '"' + (n ? '' : ' disabled') + '>' + SISTEMAS[k] + ' <small>' + n + '</small></button>';
+      });
+      $('#ip-sistemas').innerHTML = html;
+    }
+
+    $('#ip-sistemas').addEventListener('click', function (e) {
+      var b = e.target.closest('.ip-chip');
+      if (!b || b.disabled) return;
+      sistemaActivo = b.dataset.s || null;
+      $$('.ip-chip', this).forEach(function (c) { c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); });
+      aplicarFiltros();
+    });
+
+    function pintarListaLineas() {
+      var sistemas = Object.keys(SISTEMAS);
+      RUTAS.forEach(function (r) { if (sistemas.indexOf(r.sistema) < 0) sistemas.push(r.sistema); });
+      var html = '';
+      sistemas.forEach(function (k) {
+        var rs = RUTAS.filter(function (r) { return r.sistema === k; });
+        if (!rs.length) return;
+        html += '<div class="ip-grupo">' + esc(SISTEMAS[k] || k) + '</div>';
+        rs.forEach(function (r) {
+          var txt = sinAcentos((SISTEMAS[r.sistema] || r.sistema) + ' ' + r.nombre).toLowerCase();
+          html += '<label data-t="' + esc(txt) + '"><input type="checkbox" data-r="' + esc(r.id) + '"' + (visibles[r.id] ? ' checked' : '') + '>' +
+            '<span class="ip-sw" style="background:' + esc(r.color) + '"></span>' +
+            '<span>' + esc(r.nombre) + (r.ext ? '<span class="ip-tag-ext">Extensión</span>' : '') + '</span></label>';
+        });
+      });
+      $('#ip-lineas').innerHTML = html;
+      filtrarLista();
+    }
+
+    $('#ip-lineas').addEventListener('change', function (e) {
+      var c = e.target.closest('input[data-r]');
+      if (!c) return;
+      visibles[c.dataset.r] = c.checked;
+      pintarVisibilidad();
+    });
+
+    function filtrarLista() {
+      var q = sinAcentos($('#ip-buscar').value).toLowerCase().trim();
+      var cab = null, n = 0;
+      function cerrar() { if (cab) cab.hidden = !n; }
+      $$('#ip-lineas > *').forEach(function (el) {
+        if (el.classList.contains('ip-grupo')) { cerrar(); cab = el; n = 0; return; }
+        var ok = !q || el.dataset.t.indexOf(q) !== -1;
+        el.hidden = !ok;
+        if (ok) n++;
+      });
+      cerrar();
+    }
+    $('#ip-buscar').addEventListener('input', filtrarLista);
+
+    function aplicarFiltros() {
+      RUTAS.forEach(function (r) {
+        visibles[r.id] = (!sistemaActivo || r.sistema === sistemaActivo) && (!soloExt || !!r.ext);
+      });
+      $$('#ip-lineas input[data-r]').forEach(function (c) { c.checked = !!visibles[c.dataset.r]; });
+      pintarVisibilidad();
+    }
+
+    function totalEstaciones() {
+      return RUTAS.reduce(function (t, r) { return t + (r.estaciones ? r.estaciones.length : 0); }, 0);
+    }
+
+    function alternar(g, on) {
+      if (on) { if (!mapa.hasLayer(g)) g.addTo(mapa); }
+      else if (mapa.hasLayer(g)) mapa.removeLayer(g);
+    }
+
+    function pintarVisibilidad() {
+      if (!mapa) return;
+      var verEst = totalEstaciones() <= MUCHAS || mapa.getZoom() >= ZOOM_ESTACIONES;
+      RUTAS.forEach(function (r) {
+        var c = capas[r.id];
+        if (!c) return;
+        alternar(c.lineas, !!visibles[r.id]);
+        alternar(c.estaciones, !!visibles[r.id] && verEst);
+      });
+    }
+
+    /* ---------------------------------------------------------------
+       DIBUJO
+    --------------------------------------------------------------- */
+    function estiloMarcador(key, r) {
+      var af = !!afectadas[key];
+      return { radius: af ? 8 : 5, color: af ? '#D2112D' : r.color, weight: af ? 3 : 2, fillColor: af ? '#D2112D' : '#fff', fillOpacity: 1 };
+    }
+
+    function limpiarCapas() {
+      Object.keys(capas).forEach(function (id) {
+        if (mapa) { mapa.removeLayer(capas[id].lineas); mapa.removeLayer(capas[id].estaciones); }
+      });
+      capas = {};
+      marcadores = {};
+    }
+
+    function dibujarRutas() {
+      RUTAS.forEach(function (r) {
+        var gl = L.layerGroup(), ge = L.layerGroup();
+        var st = r.estaciones || [];
+        if (r.trazo && r.trazo.length) {
+          r.trazo.forEach(function (t) { L.polyline(t, { color: r.color, weight: 5, opacity: .9 }).addTo(gl); });
+        } else {
+          for (var i = 1; i < st.length; i++) {
+            L.polyline([[st[i - 1].lat, st[i - 1].lng], [st[i].lat, st[i].lng]], {
+              color: r.color, weight: 5, opacity: .9, dashArray: st[i].fuera ? '10 8' : null
+            }).addTo(gl);
+          }
+        }
+        st.forEach(function (s) {
+          var key = r.id + '|' + s.n;
+          var m = L.circleMarker([s.lat, s.lng], Object.assign({ bubblingMouseEvents: false }, estiloMarcador(key, r)));
+          m.bindTooltip(esc(s.n) + ' · ' + esc(SISTEMAS[r.sistema] || '') + ' ' + esc(r.nombre) + (s.fuera ? ' · Edomex' : ''));
+          m.on('click', function () { alternarEstacion(r, s); });
+          m.addTo(ge);
+          marcadores[key] = m;
+        });
+        if (r.ext) {
+          var ancla = null;
+          st.forEach(function (s) { if (s.fuera) ancla = [s.lat, s.lng]; });
+          if (!ancla && st.length) ancla = [st[st.length - 1].lat, st[st.length - 1].lng];
+          if (!ancla && r.trazo && r.trazo.length) {
+            var ult = r.trazo[r.trazo.length - 1];
+            ancla = ult[ult.length - 1];
+          }
+          if (ancla) {
+            L.marker(ancla, { opacity: 0, interactive: false })
+              .bindTooltip('Extensión · ' + esc(r.ext_dest || ''), { permanent: true, direction: 'right', offset: [8, 0] })
+              .addTo(gl);
+          }
+        }
+        capas[r.id] = { lineas: gl, estaciones: ge };
+      });
+    }
+
+    function kmTotal(tramos) {
+      return tramos.reduce(function (t, p) { return t + km(p); }, 0);
+    }
+
+    function dibujarCiclovias() {
+      if (!capaCiclo) return;
+      capaCiclo.clearLayers();
+      var tramos = 0, kms = 0;
+      ciclos.forEach(function (c) {
+        var tip = [c.nombre, c.tipo].filter(Boolean).map(esc).join(' · ');
+        (c.tramos || []).forEach(function (t) {
+          L.polyline(t, { color: COLOR_CICLO, weight: 3, opacity: .95, dashArray: '7 5' })
+            .bindTooltip('Ciclovía' + (tip ? ' · ' + tip : ''), { sticky: true })
+            .addTo(capaCiclo);
+          tramos++;
+        });
+        kms += kmTotal(c.tramos || []);
+      });
+      $('#ip-ciclo-n').textContent = tramos ? '(' + tramos + ' tramos · ≈ ' + kms.toFixed(0) + ' km)' : '(sin datos)';
+    }
+
+    function reconstruir() {
+      RUTAS.forEach(function (r) { if (!(r.id in visibles)) visibles[r.id] = true; });
+      Object.keys(afectadas).forEach(function (k) { if (!afectadas[k] || !rutaPorId[afectadas[k].ruta]) delete afectadas[k]; });
+      limpiarCapas();
+      if (mapa) dibujarRutas();
+      pintarChips();
+      pintarListaLineas();
+      aplicarFiltros();
+    }
+
+    /* ---------------------------------------------------------------
+       ESTACIONES AFECTADAS
+    --------------------------------------------------------------- */
+    function alternarEstacion(r, s) {
+      var key = r.id + '|' + s.n;
+      if (afectadas[key]) delete afectadas[key]; else afectadas[key] = { ruta: r.id, estacion: s.n };
+      marcadores[key].setStyle(estiloMarcador(key, r));
+      var sel = $('#ip-alt-linea');
+      if (!sel.value) sel.value = r.id;
+      pintarAfectadas();
+    }
+
+    function pintarAfectadas() {
+      var cont = $('#ip-alt-afect');
+      var keys = Object.keys(afectadas);
+      $('#ip-alt-est-json').value = JSON.stringify(keys.map(function (k) { return afectadas[k]; }));
+      if (!keys.length) { cont.innerHTML = '<em class="ip-help">Ninguna seleccionada.</em>'; return; }
+      cont.innerHTML = keys.map(function (k) {
+        var a = afectadas[k];
+        return '<span>' + esc(a.estacion) + ' <small>(' + esc(rutaPorId[a.ruta].nombre) + ')</small>' +
+          '<button type="button" data-k="' + esc(k) + '" aria-label="Quitar ' + esc(a.estacion) + '">×</button></span>';
+      }).join('');
+    }
+
+    $('#ip-alt-afect').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-k]');
+      if (!b) return;
+      var key = b.dataset.k, a = afectadas[key];
+      delete afectadas[key];
+      if (marcadores[key]) marcadores[key].setStyle(estiloMarcador(key, rutaPorId[a.ruta]));
+      pintarAfectadas();
+    });
+
+    /* ---------------------------------------------------------------
+       TRAZO DE RUTA ALTERNA
+    --------------------------------------------------------------- */
+    function km(p) {
+      var R = 6371, t = 0;
+      for (var i = 1; i < p.length; i++) {
+        var a = p[i - 1], b = p[i], d2r = Math.PI / 180;
+        var dLat = (b[0] - a[0]) * d2r, dLng = (b[1] - a[1]) * d2r;
+        var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(a[0] * d2r) * Math.cos(b[0] * d2r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        t += 2 * R * Math.asin(Math.sqrt(h));
+      }
+      return t;
+    }
+
+    function pintarTrazo() {
+      if (lineaAlt) lineaAlt.setLatLngs(puntosAlt);
+      $('#ip-alt-tramo-json').value = JSON.stringify(puntosAlt);
+      $('#ip-alt-resumen').textContent = puntosAlt.length
+        ? puntosAlt.length + ' punto(s) · ≈ ' + km(puntosAlt).toFixed(2) + ' km'
+        : 'Sin trazo.';
+    }
+
+    function fijarModo(on) {
+      modoTrazo = on;
+      $('#ip-trazar').setAttribute('aria-pressed', on ? 'true' : 'false');
+      $('#ip-trazar').textContent = on ? 'Terminar trazo' : 'Trazar sobre el mapa';
+      $('#ip-modo').classList.toggle('on', on);
+      if (mapa) mapa.getContainer().style.cursor = on ? 'crosshair' : '';
+    }
+
+    $('#ip-trazar').addEventListener('click', function () { fijarModo(!modoTrazo); });
+    $('#ip-deshacer').addEventListener('click', function () { puntosAlt.pop(); pintarTrazo(); });
+    $('#ip-limpiar').addEventListener('click', function () { puntosAlt = []; pintarTrazo(); });
+
+    function pintarGuardadas() {
+      if (capaAlternas) capaAlternas.clearLayers();
+      $('#ip-guardadas').innerHTML = guardadas.map(function (g, i) {
+        var ne = Array.isArray(g.estaciones) ? g.estaciones.length : (g.estaciones || 0);
+        if (capaAlternas && g.tramo && g.tramo.length) {
+          L.polyline(g.tramo, { color: '#E85A0C', weight: 4, dashArray: '2 8', lineCap: 'round' })
+            .bindTooltip('Ruta alterna · ' + esc(g.nombre)).addTo(capaAlternas);
+        }
+        return '<li><strong>' + esc(g.nombre) + '</strong><br><span class="ip-help">' + (g.tramo ? g.tramo.length : 0) +
+          ' puntos · ' + ne + ' estación(es) afectada(s)</span>' +
+          '<button type="button" class="btn-ghost" data-i="' + i + '">Ocultar del mapa</button></li>';
+      }).join('');
+    }
+
+    $('#ip-guardadas').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-i]');
+      if (!b) return;
+      guardadas.splice(+b.dataset.i, 1);
+      pintarGuardadas();
+    });
+
+    /* Gancho de validación (el envío del formulario lo hace el núcleo, con POST normal) */
+    IP.validar.ruta_alterna = function () {
+      if (!Object.keys(afectadas).length) return 'Marca al menos una estación afectada en el mapa.';
+      if (puntosAlt.length < 2) return 'Traza un tramo alterno con al menos 2 puntos.';
+      return null;
+    };
+
+    /* ---------------------------------------------------------------
+       MAPA
+    --------------------------------------------------------------- */
+    function iniciarMapa() {
+      var msg = $('#ip-map-msg');
+      if (typeof L === 'undefined') {
+        msg.textContent = 'No se pudo cargar el mapa. Verifica la conexión e inténtalo de nuevo.';
+        return;
+      }
+      msg.remove();
+      mapa = L.map('ip-mapa', { zoomControl: true, preferCanvas: true }).setView([19.40, -99.14], 11);
+
+      /* Django envía Referrer-Policy: same-origin por defecto y OSM bloquea (403)
+         los tiles sin Referer; 'origin' lo resuelve solo para estas peticiones. */
+      var base = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, referrerPolicy: 'origin', attribution: '&copy; Colaboradores de OpenStreetMap'
+      }).addTo(mapa);
+      var respaldo = false;
+      base.on('tileerror', function () {
+        if (respaldo) return;
+        respaldo = true;
+        mapa.removeLayer(base);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+          subdomains: 'abcd', maxZoom: 19, referrerPolicy: 'origin',
+          attribution: '&copy; Colaboradores de OpenStreetMap &copy; CARTO'
+        }).addTo(mapa);
+      });
+
+      capaCiclo = L.layerGroup();
+      if (cicloVisible) capaCiclo.addTo(mapa);          // debajo de las líneas
+      capaAlternas = L.layerGroup().addTo(mapa);
+      lineaAlt = L.polyline([], { color: '#E85A0C', weight: 4, dashArray: '2 8', lineCap: 'round' }).addTo(mapa);
+      mapa.on('click', function (e) {
+        if (!modoTrazo) return;
+        puntosAlt.push([+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)]);
+        pintarTrazo();
+      });
+      mapa.on('zoomend', pintarVisibilidad);
+    }
+
+    $('#ip-solo-ext').addEventListener('click', function () {
+      soloExt = !soloExt;
+      this.setAttribute('aria-pressed', soloExt ? 'true' : 'false');
+      aplicarFiltros();
+    });
+    $('#ip-todas').addEventListener('click', function () {
+      sistemaActivo = null; soloExt = false;
+      $('#ip-solo-ext').setAttribute('aria-pressed', 'false');
+      $('#ip-buscar').value = '';
+      pintarChips();
+      aplicarFiltros();
+      filtrarLista();
+    });
+    $('#ip-ninguna').addEventListener('click', function () {
+      RUTAS.forEach(function (r) { visibles[r.id] = false; });
+      $$('#ip-lineas input').forEach(function (c) { c.checked = false; });
+      pintarVisibilidad();
+    });
+    $('#ip-ciclo').addEventListener('change', function () {
+      cicloVisible = this.checked;
+      if (!mapa || !capaCiclo) return;
+      if (cicloVisible) capaCiclo.addTo(mapa); else mapa.removeLayer(capaCiclo);
+    });
+
+    /* ---------- Vista ampliada ---------- */
+    var vMapa = $('#v-mapa'), btnAmp = $('#ip-ampliar');
+    function ampliar(on) {
+      vMapa.classList.toggle('ip-full', on);
+      btnAmp.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btnAmp.textContent = on ? 'Salir de vista ampliada' : 'Ampliar mapa';
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      if (mapa) setTimeout(function () { mapa.invalidateSize(); }, 60);
+    }
+    btnAmp.addEventListener('click', function () { ampliar(!vMapa.classList.contains('ip-full')); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && vMapa.classList.contains('ip-full')) ampliar(false);
+    });
+
+    /* ---------------------------------------------------------------
+       ARRANQUE
+    --------------------------------------------------------------- */
+    ciclos = normalizarCiclos(IP.leerJSON('ip-ciclovias-data'));
+    iniciarMapa();
+    reconstruir();
+    pintarGuardadas();
+
+    function terminar(msgs) {
+      var ejemploCiclo = false;
+      if (!ciclos.length) { ciclos = CICLO_EJEMPLO; ejemploCiclo = true; }
+      dibujarCiclovias();
+      if (ejemploCiclo) msgs.push('ciclovías de ejemplo');
+      if (mapa && totalEstaciones() > MUCHAS) msgs.push('acerca el mapa (zoom ' + ZOOM_ESTACIONES + '+) para ver las estaciones');
+      estado(msgs.join(' · '));
+    }
+
+    var cfg = IP.CAPAS || [];
+    if (!cfg.length) {
+      var m0 = [];
+      if (!IP.leerJSON('ip-rutas-data')) m0.push('trazo de ejemplo: define capas_geojson en la vista para cargar todas las líneas y ciclovías oficiales');
+      terminar(m0);
+    } else {
+      estado('Cargando capas…');
+      cargarCapas(cfg, function (acc, st, errores) {
+        var msgs = [], lista = cerrarRutas(acc);
+        if (lista.length) {
+          IP.agregarRutas(lista);
+          msgs.push(lista.length + ' líneas · ' + st.estaciones + ' estaciones');
+        }
+        if (!RUTAS.length) {
+          IP.agregarRutas(IP.EJEMPLO);
+          msgs.push('no se cargaron líneas oficiales: se muestra trazo de ejemplo');
+        }
+        if (st.ciclovias) msgs.push(st.ciclovias + ' ciclovías');
+        if (omitidos) msgs.push(omitidos + ' elementos sin sistema reconocido omitidos (indica "sistema" en capas_geojson)');
+        if (errores.length) msgs.push('no se pudo cargar: ' + errores.join(', '));
+        reconstruir();
+        terminar(msgs);
+      });
+    }
+  })();
+</script>
 {% endblock %}
