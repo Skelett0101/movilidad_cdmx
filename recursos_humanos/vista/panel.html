@@ -1,18 +1,15 @@
-{% extends 'core/panel.html' %}
-
-{% block contenido_depto %}
-  <div class="kpis">
-    <div class="kpi"><b>{{ total_empleados }}</b>Empleados activos</div>
-    <div class="kpi"><b>{{ contratos_vigentes }}</b>Contratos vigentes</div>
-    <div class="kpi"><b>{{ nominas_pendientes }}</b>Nóminas pendientes</div>
-    <div class="kpi"><b>{{ prom_evaluacion|floatformat:1 }}</b>Evaluación promedio (de 10)</div>
-    <div class="kpi"><b>{{ prom_clima|floatformat:1 }}</b>Clima laboral (de 5)</div>
+{% extends 'core/base.html' %}
+{% block title %}Recursos humanos · Movilidad CDMX{% endblock %}
+{% block content %}
+<div class="dh" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <div class="wrap">
+    <h1>{{ depto.nombre }}</h1>
+    <p>{{ depto.descripcion }}</p>
   </div>
-  <nav class="subnav" aria-label="Secciones de Recursos humanos">
-    <a href="{% url 'recursos_humanos:contrataciones' %}">Contratación</a>
-    <a href="{% url 'recursos_humanos:pagos' %}">Pagos</a>
-    <a href="{% url 'recursos_humanos:nominas' %}">Nóminas</a>
-    <a href="{% url 'recursos_humanos:evaluaciones' %}">Evaluación de desempeño</a>
-    <a href="{% url 'recursos_humanos:clima' %}">Clima laboral</a>
-  </nav>
+</div>
+<div class="wrap" style="--c:{{ depto.color }}; --on:{{ depto.on }}; padding-top:26px;">
+  {{ estado|json_script:"rh-estado" }}
+  <script>window.RH_API = "{% url 'recursos_humanos:api' %}";</script>
+  {% include 'recursos_humanos/vista/rh_app.html' %}
+</div>
 {% endblock %}

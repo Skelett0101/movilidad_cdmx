@@ -1,0 +1,86 @@
+<style>
+.rh input,.rh select,.rh textarea{background:var(--fondo);color:var(--texto);border:1px solid var(--linea);border-radius:6px;padding:.5rem .6rem;font:inherit;width:100%}
+.rh input:focus,.rh select:focus,.rh textarea:focus{outline:0;border-color:var(--c)}
+.rh label{display:block;font-weight:600;font-size:.85rem;margin:12px 0 5px}
+.rh .fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:0 14px}
+.rh .b{background:var(--c);color:var(--on);border:0;border-radius:6px;padding:.6rem 1.1rem;font:inherit;font-weight:600;cursor:pointer;transition:filter .2s,transform .15s}
+.rh .b:hover{filter:brightness(1.12)}.rh .b:active{transform:scale(.97)}
+.rh .b.s{background:transparent;color:var(--texto);border:1px solid var(--c);padding:.25rem .6rem;font-size:.8rem}
+.rh .b.s.d{border-color:#D2112D;color:#D2112D}.rh .b.s.d:hover{background:#D2112D;color:#fff}
+.rh .subnav a{transition:background .25s,color .25s,border-color .25s}
+.rh h2,.rh h3{margin:4px 0 10px}
+.rh .tabla-wrap{border:1px solid var(--linea);border-radius:10px;overflow-x:auto;background:var(--papel)}
+.rh .tabla{border-collapse:separate;border-spacing:0}
+.rh .tabla thead th{background:var(--fondo);color:var(--suave);font-size:.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:.8rem .75rem;border-bottom:2px solid var(--c)}
+.rh .tabla tbody td{white-space:nowrap;padding:.6rem .75rem;border-bottom:1px solid var(--linea);vertical-align:middle;transition:background .2s,box-shadow .2s}
+.rh .tabla tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--fondo) 45%,var(--papel))}
+.rh .tabla tbody tr:hover td{background:color-mix(in srgb,var(--c) 10%,var(--papel))}
+.rh .tabla tbody tr:hover td:first-child{box-shadow:inset 3px 0 0 var(--c)}
+.rh .tabla tbody tr:last-child td{border-bottom:0}
+.rh .tabla tfoot th{background:var(--fondo);color:var(--texto);padding:.8rem .75rem;border-top:2px solid var(--c);border-bottom:0}
+.rh .tabla td input:not(:focus):not(:hover){background:transparent;border-color:transparent}
+.rh .tabla .vacio{text-align:center;padding:1.6rem}
+.rh .tabla td input{padding:.3rem .4rem;min-width:3.6rem}.rh .tabla input[type=number]{width:4.6rem}
+.rh .fit{overflow-x:visible}
+.rh .fit .tabla{width:100%;font-size:.82rem}
+.rh .fit .tabla th,.rh .fit .tabla td,.rh .fit .tabla .num{white-space:normal;padding-left:.5rem;padding-right:.5rem}
+.rh .fit .tabla thead th{font-size:.64rem;letter-spacing:.04em}
+.rh .st{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.rh .nm{display:flex;align-items:center;gap:.6rem;font-weight:600}
+.rh .ini{width:1.9rem;height:1.9rem;border-radius:50%;background:var(--c);color:var(--on);display:inline-grid;place-items:center;font-size:.7rem;font-weight:800;flex:none}
+.rh .bd,.rh .sc{display:inline-block;border-radius:999px;padding:.15rem .65rem;font-size:.74rem;font-weight:700;background:var(--fondo);color:var(--texto)}
+.rh .bd.vigente,.rh .bd.pagada,.rh .sc.g{background:color-mix(in srgb,#009A44 18%,transparent);color:color-mix(in srgb,#009A44 70%,var(--texto))}
+.rh .bd.pendiente,.rh .sc.o{background:color-mix(in srgb,#E85A0C 18%,transparent);color:color-mix(in srgb,#E85A0C 70%,var(--texto))}
+.rh .sc.c{background:color-mix(in srgb,#4FBFE0 22%,transparent);color:color-mix(in srgb,#0059A6 55%,var(--texto))}
+.rh .sc{min-width:2.6rem;text-align:center}
+</style>
+<div class="rh">
+<div class="contenido-depto"><div class="kpis" id="rh-k"></div><nav class="subnav" id="rh-n" aria-label="Secciones de Recursos humanos"></nav></div>
+<div class="panel seccion" id="rh-v"></div>
+</div>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),h=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
+m=n=>'$'+(+n).toFixed(2),d=s=>s?String(s).slice(0,10).split('-').reverse().join('/'):'—',
+N=i=>{const e=S.emp.find(x=>x.id==i);return e?e.nombre+' '+e.apellidos:''},
+av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+let S,sec=location.hash.slice(1)||'notificar',ed=null,msg='',nf={para:'ingenieria',asunto:'',mensaje:'',dec:'Presupuesto aceptado'},pr=[{c:'',q:1,p:0}],al=[{id:'',n:''}];
+const G=window.rh={},NAV=[['contrataciones','Contratación'],['pagos','Pagos'],['nominas','Nóminas'],['evaluaciones','Evaluación de desempeño'],['clima','Clima laboral'],['notificar','Redactar correo'],['bandeja','Bandeja']];
+const T=(hd,rows,ft='',cl='')=>`<div class="tabla-wrap ${cl}"><table class="tabla"><thead><tr>${hd.map(x=>`<th${x[0]=='#'?' class="num"':''}>${h(x.replace('#',''))}</th>`).join('')}</tr></thead><tbody>${rows||`<tr><td colspan="${hd.length}" class="vacio">Sin registros.</td></tr>`}</tbody>${ft}</table></div>`;
+const NC=i=>{const s=N(i);return`<div class="nm"><span class="ini">${h(s.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span>${h(s)}</div>`},B=s=>`<span class="bd ${h(s)}">${h(s)}</span>`;
+const I=(n,v,t='text',x='')=>`<input name="${n}" type="${t}" value="${h(v)}" ${x}>`;
+const tot=()=>{const s=pr.reduce((a,r)=>a+r.q*r.p,0);pr.forEach((r,i)=>$('#rs'+i).textContent=m(r.q*r.p));$('#sub').textContent=m(s);$('#iva').textContent=m(s*.16);$('#tt').textContent=m(s*1.16)};
+const CAL=()=>`<div class="panel" style="margin-top:14px"><h3>Calculadora de presupuesto</h3>`+T(['Concepto','#Cantidad','#Precio unitario','#Subtotal',''],pr.map((r,i)=>`<tr><td>${I('c',r.c,'text',`oninput="rh.pr(${i},'c',this.value)"`)}</td><td class="num">${I('q',r.q,'number',`min=0 oninput="rh.pr(${i},'q',this.value)"`)}</td><td class="num">${I('p',r.p,'number',`min=0 step=0.01 oninput="rh.pr(${i},'p',this.value)"`)}</td><td class="num" id="rs${i}"></td><td><button class="b s" onclick="rh.pr(${i})">✕</button></td></tr>`).join(''),`<tfoot><tr><th colspan="3">Subtotal</th><th class="num" id="sub"></th><th></th></tr><tr><th colspan="3">IVA 16%</th><th class="num" id="iva"></th><th></th></tr><tr><th colspan="3">Total</th><th class="num" id="tt"></th><th></th></tr></tfoot>`)+`<p><button class="b s" onclick="rh.pr(-1)">＋ Concepto</button></p><label>Decisión</label><select onchange="rh.nf('dec',this.value)">${['Presupuesto aceptado','Presupuesto no aceptado'].map(o=>`<option${nf.dec==o?' selected':''}>${o}</option>`).join('')}</select></div>`;
+const ALT=()=>`<div class="panel" style="margin-top:14px"><h3>Nuevos empleados dados de alta</h3>`+T(['ID','Nombre',''],al.map((r,i)=>`<tr><td>${I('id',r.id,'text',`oninput="rh.al(${i},'id',this.value)"`)}</td><td>${I('n',r.n,'text',`oninput="rh.al(${i},'n',this.value)"`)}</td><td><button class="b s" onclick="rh.al(${i})">✕</button></td></tr>`).join(''))+`<p><select style="max-width:22rem" onchange="rh.alp(this.value)"><option value="">＋ Agregar desde empleados…</option>${S.emp.filter(e=>/operativo/i.test(e.area)).map(e=>`<option value="${e.id}">${h(e.num)} · ${h(e.nombre+' '+e.apellidos)}</option>`).join('')}</select> <button class="b s" onclick="rh.al(-1)">＋ Empleado manual</button></p><p class="vacio">Al enviar se avisa que ya fueron dados de alta.</p></div>`;
+const V={
+contrataciones(){const e=ed||{},o=k=>e[k]??'';
+ return `<h2>Contratación</h2><p><button class="b" onclick="rh.ed(0)">＋ Añadir empleado</button></p>`+(ed?`<form onsubmit="return rh.gu(this)"><input type="hidden" name="id" value="${o('id')}"><div class="fg">${[['num','Núm. empleado'],['nombre','Nombre'],['apellidos','Apellidos'],['puesto','Puesto'],['area','Área']].map(([k,l])=>`<div><label>${l}</label>${I(k,o(k),'text',k=='num'?(e.id?'readonly':'placeholder="Automático"'):'required')}</div>`).join('')}<div><label>Salario mensual</label>${I('salario',o('salario'),'number','step="0.01" required')}</div><div><label>Tipo de contrato</label><select name="tipo">${['Determinado','Indeterminado'].map(t=>`<option${e.tipo==t?' selected':''}>${t}</option>`).join('')}</select></div><div><label>Inicio</label>${I('ini',o('ini'),'date','required')}</div><div><label>Fin</label>${I('fin',o('fin'),'date')}</div></div><p><button class="b">Guardar</button> <button type="button" class="b s" onclick="rh.ed(null)">Cancelar</button></p></form>`:'')+T(['Empleado','Puesto','Tipo de contrato','Inicio','Fin','#Salario mensual','Estatus',''],[...S.con].sort((a,b)=>b.ini.localeCompare(a.ini)).map(c=>`<tr><td>${NC(c.emp)}</td><td>${h(c.puesto)}</td><td>${h(c.tipo)}</td><td>${d(c.ini)}</td><td>${d(c.fin)}</td><td class="num">${m(c.salario)}</td><td>${B(c.estatus)}</td><td><div class="st"><button class="b s" onclick="rh.ed(${c.emp})">Editar</button> <button class="b s d" onclick="rh.del(${c.emp})">Eliminar</button></div></td></tr>`).join(''),'','fit')},
+pagos(){return '<h2>Pagos</h2>'+T(['Fecha','Empleado','Concepto','Método','#Monto'],[...S.pag].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id-a.id).map(p=>`<tr><td>${d(p.fecha)}</td><td>${NC(p.emp)}</td><td>${h(p.concepto)}</td><td>${h(p.metodo)}</td><td class="num">${m(p.monto)}</td></tr>`).join(''),`<tfoot><tr><th colspan="4">Total</th><th class="num">${m(S.pag.reduce((a,p)=>a+p.monto,0))}</th></tr></tfoot>`,'fit')},
+nominas(){return '<h2>Nóminas</h2>'+T(['Periodo','Empleado','#Sueldo base','#Percepciones','#Deducciones','#Neto','Pago','Estatus'],[...S.nom].sort((a,b)=>b.pi.localeCompare(a.pi)||N(a.emp).localeCompare(N(b.emp))).map(n=>`<tr><td>${d(n.pi).slice(0,5)} al ${d(n.pf)}</td><td>${NC(n.emp)}</td><td class="num">${m(n.base)}</td><td class="num">${m(n.per)}</td><td class="num">${m(n.ded)}</td><td class="num">${m(n.neto)}</td><td>${d(n.pago)}</td><td><div class="st">${B(n.estatus)} <button class="b s" onclick="rh.tg(${n.id})">⇄ ${n.estatus=='pagada'?'Pendiente':'Pagada'}</button></div></td></tr>`).join(''),`<tfoot><tr><th colspan="5">Total neto</th><th class="num">${m(S.nom.reduce((a,n)=>a+n.neto,0))}</th><th colspan="2"></th></tr></tfoot>`,'fit')},
+evaluaciones(){return '<h2>Evaluación de desempeño</h2>'+T(['Empleado','Periodo','#Puntualidad','#Calidad','#Equipo','#Final','Evaluó','Comentarios',''],[...S.eva].sort((a,b)=>b.final-a.final).map(x=>`<tr data-id="${x.id}"><td>${NC(x.emp)}</td><td>${I('periodo',x.periodo,'text','size=8')}</td>${['pu','ca','eq'].map(k=>`<td class="num">${I(k,x[k],'number','min=0 max=10')}</td>`).join('')}<td class="num"><span class="sc ${x.final>=9?'g':x.final>=8?'c':'o'}">${(+x.final).toFixed(1)}</span></td><td>${I('evaluador',x.evaluador)}</td><td>${I('com',x.com||'')}</td><td><button class="b s" onclick="rh.sv('eva_guardar',this)">Guardar</button></td></tr>`).join(''),'','fit')},
+clima(){return '<h2>Clima laboral</h2><p class="vacio">Encuestas anónimas por área. Escala de 1 a 5.</p>'+T(['Fecha','Área','#Satisfacción','#Comunicación','#Ambiente','Comentario',''],[...S.cli].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id-a.id).map(x=>`<tr data-id="${x.id}"><td>${I('fecha',x.fecha,'date')}</td><td>${h(x.area)}</td>${['sa','co','am'].map(k=>`<td class="num">${I(k,x[k],'number','min=1 max=5')}</td>`).join('')}<td>${I('com',x.com||'')}</td><td><button class="b s" onclick="rh.sv('cli_guardar',this)">Guardar</button></td></tr>`).join(''),'','fit')},
+notificar(){const g=nf.para=='ingenieria';return `<h2>Redactar correo</h2>${msg?`<p style="color:var(--c,#e8559f)">${msg}</p>`:''}<label>Para</label><select onchange="rh.nf('para',this.value,1)"><option value="ingenieria"${g?' selected':''}>Ingeniería y proyectos</option><option value="operativo"${g?'':' selected'}>Personal operativo de ruta</option></select><label>Asunto</label><input value="${h(nf.asunto)}" oninput="rh.nf('asunto',this.value)"><label>Mensaje</label><textarea rows="3" oninput="rh.nf('mensaje',this.value)">${h(nf.mensaje)}</textarea>${g?CAL():ALT()}<p><button class="b" onclick="rh.env()">Enviar notificación</button></p>`},
+bandeja(){return '<h2>Bandeja</h2>'+(S.not.length?S.not.map(x=>`<div class="panel" style="margin-bottom:12px;${x.leida?'':'border-color:var(--c)'}"><strong>${h(x.asunto)}</strong> <span class="vacio">· ${h(x.de)} · ${d(x.fecha)}</span><dl style="margin:.6rem 0">${Object.entries(x.datos||{}).map(([k,v])=>`<dt style="font-weight:600;margin-top:.4rem">${h(k)}</dt><dd style="margin:0;white-space:pre-line">${h(v)}</dd>`).join('')}</dl>${x.leida?'':`<button class="b s" onclick="rh.lee('${h(x.id)}')">Marcar leída</button>`}</div>`).join(''):'<p class="vacio">No tienes notificaciones. Cuando otro departamento te escriba, aparecerán aquí.</p>')}};
+function R(){const ev=S.eva.filter(x=>+x.final>0).map(x=>+x.final),cl=S.cli.map(x=>(x.sa+x.co+x.am)/3),nl=S.not.filter(x=>!x.leida).length;
+ $('#rh-k').innerHTML=[[S.emp.filter(e=>e.estatus=='activo').length,'Empleados activos'],[S.con.filter(c=>c.estatus=='vigente').length,'Contratos vigentes'],[S.nom.filter(n=>n.estatus=='pendiente').length,'Nóminas pendientes'],[av(ev).toFixed(1),'Evaluación promedio (de 10)'],[av(cl).toFixed(1),'Clima laboral (de 5)']].map(([b,t])=>`<div class="kpi"><b>${b}</b>${t}</div>`).join('');
+ $('#rh-n').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" ${sec==k?'class="activo"':''} onclick="rh.go('${k}');return false">${t}${k=='bandeja'&&nl?` (${nl})`:''}</a>`).join('');
+ $('#rh-v').innerHTML=V[sec]();if(sec=='notificar'&&nf.para=='ingenieria')tot()}
+async function api(a,dt){try{if(window.RH_API){const r=await fetch(RH_API,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':(document.cookie.match(/csrftoken=([^;]+)/)||[])[1]},body:JSON.stringify({a,d:dt})}),j=await r.json();if(j.error)throw j.error;S=j}else S=window.rhLocal(a,dt);R()}catch(e){alert('Error: '+e)}}
+G.go=k=>{sec=k;msg='';ed=null;history.replaceState(null,'','#'+k);R();fx($('#rh-v'))};
+G.ed=i=>{if(i===0)ed={};else if(i==null)ed=null;else{const e=S.emp.find(x=>x.id==i),c=S.con.find(x=>x.emp==i)||{};ed={id:e.id,num:e.num,nombre:e.nombre,apellidos:e.apellidos,area:e.area,puesto:c.puesto||e.puesto,salario:c.salario??e.salario,tipo:c.tipo,ini:c.ini,fin:c.fin}}R();fx($('#rh-v form'))};
+G.gu=f=>{api('emp_guardar',Object.fromEntries(new FormData(f))).then(()=>{ed=null;R()});return false};
+G.tg=id=>api('nom_toggle',{id});
+G.del=id=>{if(confirm('¿Eliminar a '+N(id)+'? Se quitará también de Pagos, Nóminas y Evaluación.'))api('emp_eliminar',{id}).then(()=>{ed=null;R()})};
+G.alp=id=>{const e=S.emp.find(x=>x.id==id);if(!e)return;if(al.length==1&&!al[0].id&&!al[0].n)al=[];al.push({id:e.num,n:e.nombre+' '+e.apellidos});R()};G.lee=id=>api('not_leer',{id});
+G.sv=(a,b)=>{const tr=b.closest('tr'),o={id:+tr.dataset.id};tr.querySelectorAll('[name]').forEach(i=>o[i.name]=i.value);api(a,o)};
+G.nf=(k,v,re)=>{nf[k]=v;if(re){R();fx($('#rh-v .panel'))}};
+G.pr=(i,k,v)=>{if(k){pr[i][k]=k=='c'?v:+v;tot()}else{if(i<0)pr.push({c:'',q:1,p:0});else pr.splice(i,1);if(!pr.length)pr.push({c:'',q:1,p:0});R()}};
+G.al=(i,k,v)=>{if(k)al[i][k]=v;else{if(i<0)al.push({id:'',n:''});else al.splice(i,1);if(!al.length)al.push({id:'',n:''});R()}};
+G.env=()=>{if(!nf.asunto.trim())return alert('Escribe un asunto.');let x;
+ if(nf.para=='ingenieria'){const s=pr.reduce((a,r)=>a+r.q*r.p,0);x={presupuesto:pr.filter(r=>r.c).map(r=>`- ${r.c}: ${r.q} x ${m(r.p)} = ${m(r.q*r.p)}`).join('\n'),subtotal:m(s),iva:m(s*.16),total:m(s*1.16),decision:nf.dec}}
+ else{const a=al.filter(r=>r.id||r.n);if(!a.length)return alert('Agrega al menos un empleado.');x={empleados:a.map(r=>`${r.id} · ${r.n}`).join('\n'),estado:'Ya dados de alta'}}
+ api('not_enviar',{para:nf.para,asunto:nf.asunto,mensaje:nf.mensaje.trim(),extra:x}).then(()=>{nf.asunto=nf.mensaje='';pr=[{c:'',q:1,p:0}];al=[{id:'',n:''}];msg='Notificación enviada.';R()})};
+const rm=matchMedia('(prefers-reduced-motion: reduce)').matches,fx=e=>{if(e&&!rm)e.animate([{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'none'}],{duration:320,easing:'cubic-bezier(.2,.7,.2,1)'})};
+S=window.RH_INIT||JSON.parse($('#rh-estado').textContent);R();
+})();
+</script>
