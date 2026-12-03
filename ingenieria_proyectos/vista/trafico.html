@@ -1,0 +1,294 @@
+{% extends 'core/panel.html' %}
+{% comment %}
+ingenieria_proyectos/vista/trafico.html · seccion = 'trafico'
+{% endcomment %}
+
+{% block contenido_depto %}
+<style>
+  /* Oculta el formulario genérico de notificación de core/panel.html */
+  .contenido-depto+.panel,
+  .panel:has(input[name="accion"][value="enviar"]) {
+    display: none;
+  }
+
+  .ip {
+    --ip-r: .6rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .ip * {
+    min-width: 0;
+  }
+
+  .ip-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: .9rem;
+  }
+
+  .ip-excl {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .4rem .8rem;
+    border: 2px solid var(--c);
+    border-radius: 999px;
+    font: 600 .78rem var(--f1);
+    letter-spacing: .02em;
+    color: var(--ink);
+    background: var(--panel);
+  }
+
+  .ip-excl i {
+    width: .6rem;
+    height: .6rem;
+    border-radius: 50%;
+    background: var(--c);
+    display: inline-block;
+  }
+
+  .ip-spacer {
+    flex: 1;
+  }
+
+  .ip label {
+    display: block;
+    margin: .7rem 0 .25rem;
+    font-weight: 600;
+    font-size: .88rem;
+  }
+
+  .ip .req::after {
+    content: " *";
+    color: #D2112D;
+  }
+
+  .ip input:not([type=checkbox]):not([type=radio]),
+  .ip select,
+  .ip textarea {
+    width: 100%;
+    padding: .55rem .7rem;
+    border: 1.5px solid var(--line);
+    border-radius: .5rem;
+    background: var(--panel);
+    color: var(--ink);
+    font: 400 .95rem var(--f2);
+  }
+
+  .ip textarea {
+    resize: vertical;
+  }
+
+  .ip input:focus,
+  .ip select:focus,
+  .ip textarea:focus {
+    border-color: var(--c);
+  }
+
+  .ip-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 0 1rem;
+  }
+
+  .ip-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-top: 1rem;
+  }
+
+  .ip h2 {
+    font-family: var(--f1);
+  }
+
+  .ip .ip-lead {
+    color: var(--mute);
+    margin: .2rem 0 .9rem;
+  }
+
+  .ip-seg-box {
+    padding: .75rem .9rem;
+    border: 1.5px dashed var(--c);
+    border-radius: .5rem;
+    margin-bottom: .8rem;
+    background: var(--panel);
+  }
+
+  .ip-seg-box label {
+    margin-top: 0;
+  }
+</style>
+
+<section class="ip">
+  <div class="ip-top">
+    <span class="ip-excl"><i aria-hidden="true"></i>Vista exclusiva · Ingeniería de Proyectos</span>
+    <span class="ip-spacer"></span>
+    <a href="{% url 'ingenieria_proyectos:panel' %}" class="btn-ghost">← Volver al panel principal</a>
+  </div>
+
+  <div class="panel">
+    <h2>Reporte de tráfico</h2>
+    <p class="ip-lead">Notifica a Tráfico el estado de la línea afectada o incidente reportado.</p>
+
+    {% if incidentes_seguridad %}
+    <div class="ip-seg-box">
+      <label for="t-seg-ref">Cargar datos desde reporte de Seguridad (opcional)</label>
+      <select id="t-seg-ref">
+        <option value="">-- Seleccionar reporte recibido de Seguridad --</option>
+        {% for inc in incidentes_seguridad %}
+        <option value="{{ forloop.counter0 }}">[{{ inc.urgencia }}] {{ inc.asunto }} ({{ inc.fecha|slice:":16" }})
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="trafico">
+
+      <div class="ip-row">
+        <div>
+          <label for="t-urgencia" class="req">Urgencia</label>
+          <select id="t-urgencia" name="urgencia" required>
+            <option value="Baja">Baja</option>
+            <option value="Alta">Alta</option>
+            <option value="Crítica">Crítica</option>
+          </select>
+        </div>
+        <div>
+          <label for="t-motivo" class="req">Motivo</label>
+          <select id="t-motivo" name="motivo" required>
+            <option value="">Selecciona…</option>
+            <option value="Queja">Queja</option>
+            <option value="Duda">Duda</option>
+            <option value="Asesoría">Asesoría</option>
+            <option value="Urgencia">Urgencia</option>
+          </select>
+        </div>
+        <div>
+          <label for="t-hora" class="req">Listo para operar desde</label>
+          <input id="t-hora" name="operacion_desde" type="datetime-local" required>
+        </div>
+      </div>
+
+      <div class="ip-row">
+        <div>
+          <label for="t-modalidad" class="req">Modalidad</label>
+          <select id="t-modalidad" name="modalidad" required>
+            <option value="Metro">Metro</option>
+            <option value="Metrobús">Metrobús</option>
+            <option value="Cablebús">Cablebús</option>
+            <option value="Ecobici">Ecobici</option>
+            <option value="RTP">RTP</option>
+            <option value="Trolebús">Trolebús</option>
+            <option value="Tren Ligero">Tren Ligero</option>
+            <option value="Sin especificar" selected>Sin especificar</option>
+          </select>
+        </div>
+        <div>
+          <label for="t-linea" class="req">Línea</label>
+          <input id="t-linea" name="linea" list="t-lineas-list" placeholder="Ej. Línea 2" autocomplete="off" required>
+          <datalist id="t-lineas-list"></datalist>
+        </div>
+        <div>
+          <label for="t-est-in">Estación / tramo</label>
+          <input id="t-est-in" name="estacion" list="t-est" placeholder="Ej. Balderas" autocomplete="off">
+          <datalist id="t-est"></datalist>
+        </div>
+      </div>
+
+      <label for="t-msg" class="req">Detalle / Mensaje</label>
+      <textarea id="t-msg" name="mensaje" rows="3"
+        required>La línea ha sido reparada y se encuentra lista para su funcionamiento.</textarea>
+
+      <label for="t-obs">Observaciones adicionales</label>
+      <textarea id="t-obs" name="observaciones" rows="2"></textarea>
+
+      <div class="ip-actions"><button class="btn-c" type="submit">Emitir notificación a Tráfico</button></div>
+    </form>
+  </div>
+</section>
+
+{% if incidentes_seguridad %}{{ incidentes_seguridad|json_script:"ip-seg-data" }}{% endif %}
+
+<script>
+  (function () {
+    'use strict';
+    var $ = function (s) { return document.querySelector(s); };
+
+    var CATALOGO = {
+      'Metro': {
+        'Línea 1': ['Observatorio', 'Tacubaya', 'Chapultepec', 'Insurgentes', 'Balderas', 'Pino Suárez', 'San Lázaro', 'Pantitlán'],
+        'Línea 2': ['Cuatro Caminos', 'Tacuba', 'Hidalgo', 'Zócalo/Tenochtitlan', 'Pino Suárez', 'Chabacano', 'Tasqueña'],
+        'Línea 3': ['Indios Verdes', 'La Raza', 'Hidalgo', 'Juárez', 'Balderas', 'Centro Médico', 'Zapata', 'Universidad'],
+        'Línea A': ['Pantitlán', 'Santa Marta', 'La Paz'],
+        'Línea B': ['Buenavista', 'Garibaldi', 'San Lázaro', 'Oceanía', 'Ciudad Azteca']
+      },
+      'Metrobús': {
+        'Línea 1': ['Indios Verdes', 'Reforma', 'Chilpancingo', 'Perisur', 'El Caminero'],
+        'Línea 2': ['Tacubaya', 'Etiopía', 'Xola', 'Tepalcates'],
+        'Línea 3': ['Tenayuca', 'La Raza', 'Hidalgo', 'Balderas', 'Etiopía', 'Pueblo Sta. Cruz Atoyac']
+      },
+      'Cablebús': {
+        'Línea 1': ['Indios Verdes', 'Campos Revolución', 'Cuautepec'],
+        'Línea 2': ['Constitución de 1917', 'Santa Marta']
+      },
+      'Tren Ligero': {
+        'Línea 1': ['Tasqueña', 'Estadio Azteca', 'Huipulco', 'Xochimilco']
+      },
+      'Trolebús': {
+        'Línea 1 (Eje Central)': ['Central del Norte', 'Hidalgo', 'Tasqueña']
+      },
+      'RTP': {
+        'Corredor Reforma': ['Cuatro Caminos', 'Chapultepec', 'Zócalo']
+      }
+    };
+
+    var selMod = $('#t-modalidad'), inLin = $('#t-linea'), dlLin = $('#t-lineas-list'), dlEst = $('#t-est');
+
+    function actualizarLineas() {
+      dlLin.innerHTML = '';
+      var mod = CATALOGO[selMod.value] || {};
+      Object.keys(mod).forEach(function (l) {
+        var o = document.createElement('option'); o.value = l; dlLin.appendChild(o);
+      });
+      actualizarEstaciones();
+    }
+
+    function actualizarEstaciones() {
+      dlEst.innerHTML = '';
+      var mod = CATALOGO[selMod.value] || {};
+      var ests = mod[inLin.value] || [];
+      ests.forEach(function (e) {
+        var o = document.createElement('option'); o.value = e; dlEst.appendChild(o);
+      });
+    }
+
+    selMod.addEventListener('change', actualizarLineas);
+    inLin.addEventListener('input', actualizarEstaciones);
+    actualizarLineas();
+
+    /* Autocompletado desde reporte de Seguridad */
+    var segEl = document.getElementById('ip-seg-data');
+    var selSeg = $('#t-seg-ref');
+    if (segEl && selSeg) {
+      var incidentes = JSON.parse(segEl.textContent);
+      selSeg.addEventListener('change', function () {
+        if (this.value === '') return;
+        var inc = incidentes[+this.value];
+        if (!inc) return;
+        if (inc.urgencia) $('#t-urgencia').value = inc.urgencia;
+        if (inc.tipo) $('#t-motivo').value = inc.tipo;
+        if (inc.modalidad) { selMod.value = inc.modalidad; actualizarLineas(); }
+        if (inc.linea) { inLin.value = inc.linea; actualizarEstaciones(); }
+        if (inc.estacion) $('#t-est-in').value = inc.estacion;
+        if (inc.detalle) $('#t-msg').value = inc.detalle;
+      });
+    }
+  })();
+</script>
+{% endblock %}
