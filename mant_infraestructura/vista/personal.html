@@ -1,0 +1,91 @@
+{% extends 'mant_infraestructura/vista/base_infra.html' %}
+
+{% block modulo_infra %}
+<div class="infra-two-col">
+  <div class="infra-card">
+    <h3>Alta de Personal Operativo</h3>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="agregar_personal">
+
+      <div class="infra-form-grid" style="margin-bottom:0.75rem;">
+        <div class="infra-form-group">
+          <label>Nombre completo</label>
+          <input type="text" name="nombre" class="infra-input" placeholder="Ej. Téc. Carlos Eduardo Vega" required>
+        </div>
+        <div class="infra-form-group">
+          <label>Puesto / Especialidad</label>
+          <input type="text" name="puesto" class="infra-input" placeholder="Ej. Especialista en Catenaria" required>
+        </div>
+      </div>
+
+      <div class="infra-form-grid" style="margin-bottom:0.9rem;">
+        <div class="infra-form-group">
+          <label>Cuadrilla asignada</label>
+          <select name="cuadrilla" class="infra-select">
+            <option value="Cuadrilla Alfa - Vías">Cuadrilla Alfa - Vías</option>
+            <option value="Cuadrilla Beta - Electromecánica">Cuadrilla Beta - Electromecánica</option>
+            <option value="Cuadrilla Gamma - Obra Civil">Cuadrilla Gamma - Obra Civil</option>
+            <option value="Cuadrilla Delta - Señalización">Cuadrilla Delta - Señalización</option>
+            <option value="Cuadrilla Maquinaria Pesada">Cuadrilla Maquinaria Pesada</option>
+          </select>
+        </div>
+        <div class="infra-form-group">
+          <label>Turno operativo</label>
+          <select name="turno" class="infra-select">
+            <option value="Nocturno (23:30 - 04:30)">Nocturno (23:30 - 04:30)</option>
+            <option value="Matutino (06:00 - 14:00)">Matutino (06:00 - 14:00)</option>
+            <option value="Vespertino (14:00 - 22:00)">Vespertino (14:00 - 22:00)</option>
+          </select>
+        </div>
+        <div class="infra-form-group">
+          <label>Certificación de seguridad</label>
+          <input type="text" name="certificacion" class="infra-input" placeholder="Ej. Trabajo en Alturas y Vía Energizada" required>
+        </div>
+      </div>
+
+      <button type="submit" class="infra-btn">Registrar Personal</button>
+    </form>
+  </div>
+
+  <div class="infra-card">
+    <h3>Padrón de Personal a Cargo y Cuadrillas</h3>
+    <div class="infra-table-wrap">
+      <table class="infra-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Nombre y Puesto</th>
+            <th>Cuadrilla y Turno</th>
+            <th>Certificación</th>
+            <th>Estado Operativo</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in personal %}
+          <tr>
+            <td style="white-space:nowrap;"><strong>{{ p.id }}</strong></td>
+            <td><strong>{{ p.nombre }}</strong><br><small style="opacity:0.8;">{{ p.puesto }}</small></td>
+            <td>{{ p.cuadrilla }}<br><small>{{ p.turno }}</small></td>
+            <td><small>{{ p.certificacion }}</small></td>
+            <td>
+              <form method="post" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="cambiar_estado_personal">
+                <input type="hidden" name="per_id" value="{{ p.id }}">
+                <select name="nuevo_estado" class="infra-select infra-status-select" onchange="this.form.requestSubmit()">
+                  <option value="Disponible" {% if p.estado == 'Disponible' %}selected{% endif %}>Disponible</option>
+                  <option value="En campo" {% if p.estado == 'En campo' %}selected{% endif %}>En campo</option>
+                  <option value="Guardia nocturna" {% if p.estado == 'Guardia nocturna' %}selected{% endif %}>Guardia nocturna</option>
+                  <option value="Descanso" {% if p.estado == 'Descanso' %}selected{% endif %}>Descanso</option>
+                </select>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

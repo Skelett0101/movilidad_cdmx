@@ -1,0 +1,196 @@
+{% extends 'mant_infraestructura/vista/base_infra.html' %}
+
+{% block modulo_infra %}
+<div class="infra-grid-kpi">
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Presupuesto Actual (en armado)</div>
+    <div class="infra-kpi-val">${{ total_actual|floatformat:2 }}</div>
+  </div>
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Costo Acumulado Histórico</div>
+    <div class="infra-kpi-val">${{ gran_total_historico|floatformat:2 }}</div>
+  </div>
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Órdenes Costeadas</div>
+    <div class="infra-kpi-val">{{ historial_costos|length }}</div>
+  </div>
+</div>
+
+<div class="infra-two-col">
+  <div class="infra-card">
+    <h3>1. Seleccionar Materiales, Grúas o Gasolina</h3>
+
+    <div class="infra-form-grid">
+      <form method="post" style="padding:0.85rem; border-radius:10px; background:rgba(128,128,128,0.06); border:1px solid rgba(128,128,128,0.18);">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="agregar_item">
+        <input type="hidden" name="tipo_recurso" value="Material">
+        <div class="infra-form-group" style="margin-bottom:0.65rem;">
+          <label>Materiales de vía e infraestructura</label>
+          <select name="item_id" class="infra-select">
+            {% for m in catalogo_materiales %}
+              <option value="{{ m.id }}">{{ m.nombre }} — ${{ m.precio|floatformat:2 }} / {{ m.unidad }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="infra-qty-row">
+          <input type="number" step="0.5" min="0.5" name="cantidad" value="1" class="infra-input" placeholder="Cant.">
+          <button type="submit" class="infra-btn">+ Material</button>
+        </div>
+      </form>
+
+      <form method="post" style="padding:0.85rem; border-radius:10px; background:rgba(128,128,128,0.06); border:1px solid rgba(128,128,128,0.18);">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="agregar_item">
+        <input type="hidden" name="tipo_recurso" value="Maquinaria">
+        <div class="infra-form-group" style="margin-bottom:0.65rem;">
+          <label>Aparatos, grúas y maquinaria</label>
+          <select name="item_id" class="infra-select">
+            {% for m in catalogo_maquinaria %}
+              <option value="{{ m.id }}">{{ m.nombre }} — ${{ m.precio|floatformat:2 }} / {{ m.unidad }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="infra-qty-row">
+          <input type="number" step="0.5" min="0.5" name="cantidad" value="2" class="infra-input" placeholder="Hrs/Turno">
+          <button type="submit" class="infra-btn">+ Equipo</button>
+        </div>
+      </form>
+
+      <form method="post" style="padding:0.85rem; border-radius:10px; background:rgba(128,128,128,0.06); border:1px solid rgba(128,128,128,0.18);">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="agregar_item">
+        <input type="hidden" name="tipo_recurso" value="Combustible">
+        <div class="infra-form-group" style="margin-bottom:0.65rem;">
+          <label>Gasolina, diésel y consumibles</label>
+          <select name="item_id" class="infra-select">
+            {% for m in catalogo_combustibles %}
+              <option value="{{ m.id }}">{{ m.nombre }} — ${{ m.precio|floatformat:2 }} / {{ m.unidad }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="infra-qty-row">
+          <input type="number" step="1" min="1" name="cantidad" value="30" class="infra-input" placeholder="Litros">
+          <button type="submit" class="infra-btn">+ Combustible</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="infra-card">
+    <h3>2. Desglose de Costos de la Orden Actual</h3>
+    <div class="infra-table-wrap">
+      <table class="infra-table">
+        <thead>
+          <tr>
+            <th>Categoría</th>
+            <th>Concepto</th>
+            <th>Cantidad</th>
+            <th>P. Unitario</th>
+            <th>Importe</th>
+            <th>Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in carrito %}
+          <tr>
+            <td>
+              {% if item.tipo == 'Material' %}
+                <span class="badge badge-blue">Material</span>
+              {% elif item.tipo == 'Maquinaria' %}
+                <span class="badge badge-amber">Maquinaria</span>
+              {% else %}
+                <span class="badge badge-green">Combustible</span>
+              {% endif %}
+            </td>
+            <td>{{ item.nombre }}</td>
+            <td style="white-space:nowrap;">{{ item.cantidad }} {{ item.unidad }}</td>
+            <td style="white-space:nowrap;">${{ item.precio_unit|floatformat:2 }}</td>
+            <td style="white-space:nowrap;"><strong>${{ item.subtotal|floatformat:2 }}</strong></td>
+            <td>
+              <form method="post" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="quitar_item">
+                <input type="hidden" name="indice" value="{{ forloop.counter0 }}">
+                <button type="submit" class="infra-btn-danger">Quitar</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" style="opacity:0.75;">Selecciona materiales, grúas o gasolina arriba para calcular el costo de la orden.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if carrito %}
+    <div style="margin-top:1rem; padding:0.95rem; border-radius:10px; background:rgba(128,128,128,0.09);">
+      <div style="display:flex; justify-content:space-between; margin-bottom:0.35rem;">
+        <span>Subtotal:</span><strong>${{ subtotal_actual|floatformat:2 }} MXN</strong>
+      </div>
+      <div style="display:flex; justify-content:space-between; margin-bottom:0.35rem;">
+        <span>IVA (16%):</span><strong>${{ iva_actual|floatformat:2 }} MXN</strong>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:1.1rem; color:#76b91b; border-top:1px solid rgba(128,128,128,0.25); padding-top:0.45rem;">
+        <span>Total Presupuestado:</span><strong>${{ total_actual|floatformat:2 }} MXN</strong>
+      </div>
+
+      <form method="post" style="margin-top:0.9rem; display:flex; flex-wrap:wrap; gap:0.6rem;">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="guardar_cotizacion">
+        <select name="orden_asociada" class="infra-select" style="flex:1 1 280px;">
+          {% for h in horarios %}
+            <option value="{{ h.folio }} · {{ h.instalacion }}">{{ h.folio }} · {{ h.instalacion }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="infra-btn">Guardar Presupuesto de Orden</button>
+      </form>
+      <form method="post" style="margin-top:0.5rem;">
+        {% csrf_token %}
+        <input type="hidden" name="accion" value="vaciar_carrito">
+        <button type="submit" class="infra-btn-sec">Limpiar lista</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="infra-card">
+  <h3>Historial de Presupuestos y Costos Registrados</h3>
+  <div class="infra-table-wrap">
+    <table class="infra-table">
+      <thead>
+        <tr>
+          <th>Folio</th>
+          <th>Orden / Tramo de Vía</th>
+          <th>Fecha</th>
+          <th>Subtotal</th>
+          <th>IVA</th>
+          <th>Total MXN</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in historial_costos %}
+        <tr>
+          <td style="white-space:nowrap;"><strong>{{ c.folio_costo }}</strong></td>
+          <td>
+            <strong>{{ c.orden }}</strong>
+            <ul style="margin:0.35rem 0 0 1.1rem; padding:0; font-size:0.81rem; opacity:0.85;">
+              {% for it in c.items %}
+                <li>{{ it.cantidad }} {{ it.unidad }} — {{ it.nombre }} (${{ it.subtotal|floatformat:2 }})</li>
+              {% endfor %}
+            </ul>
+          </td>
+          <td style="white-space:nowrap;">{{ c.fecha }}</td>
+          <td style="white-space:nowrap;">${{ c.subtotal|floatformat:2 }}</td>
+          <td style="white-space:nowrap;">${{ c.iva|floatformat:2 }}</td>
+          <td style="white-space:nowrap;"><strong style="color:#76b91b;">${{ c.total|floatformat:2 }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

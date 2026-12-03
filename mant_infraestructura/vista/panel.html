@@ -1,5 +1,96 @@
-{% extends 'core/panel.html' %}
+{% extends 'mant_infraestructura/vista/base_infra.html' %}
 
-{% block contenido_depto %}
-  <p>Aquí va la pantalla de Mantenimiento de infraestructura. Edita este archivo.</p>
+{% block modulo_infra %}
+<div class="infra-grid-kpi">
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Órdenes Programadas</div>
+    <div class="infra-kpi-val">{{ kpi_programados }}</div>
+  </div>
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Intervenciones en Curso</div>
+    <div class="infra-kpi-val">{{ kpi_en_curso }}</div>
+  </div>
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Presupuesto Ejercido (MXN)</div>
+    <div class="infra-kpi-val">${{ kpi_costo_total|floatformat:2 }}</div>
+  </div>
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Reportes Técnicos Emitidos</div>
+    <div class="infra-kpi-val">{{ kpi_reportes }}</div>
+  </div>
+  <div class="infra-kpi">
+    <div class="infra-kpi-label">Personal Operativo Activo</div>
+    <div class="infra-kpi-val">{{ kpi_personal }}</div>
+  </div>
+</div>
+
+<div class="infra-card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+    <h3 style="margin:0;">Próximas Ventanas de Mantenimiento en Vías e Instalaciones</h3>
+    <a href="/infraestructura/horarios/" class="infra-btn-sec">Ver agenda completa</a>
+  </div>
+  <div class="infra-table-wrap">
+    <table class="infra-table">
+      <thead>
+        <tr>
+          <th>Folio</th>
+          <th>Instalación Fija / Tramo de Vía</th>
+          <th>Fecha y Horario</th>
+          <th>Responsable</th>
+          <th>Estatus</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in proximos_horarios %}
+        <tr>
+          <td><strong>{{ h.folio }}</strong></td>
+          <td>{{ h.instalacion }}<br><small style="opacity:0.75;">{{ h.categoria }} ({{ h.tipo }})</small></td>
+          <td>{{ h.fecha }}<br><small>{{ h.hora_inicio }} - {{ h.hora_fin }} hrs</small></td>
+          <td>{{ h.responsable }}</td>
+          <td>
+            {% if h.estado == 'Completado' %}
+              <span class="badge badge-green">{{ h.estado }}</span>
+            {% elif h.estado == 'En curso' %}
+              <span class="badge badge-amber">{{ h.estado }}</span>
+            {% else %}
+              <span class="badge badge-blue">{{ h.estado }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="infra-card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+    <h3 style="margin:0;">Últimos Reportes de Acciones Tomadas</h3>
+    <a href="/infraestructura/reportes/" class="infra-btn-sec">Ir a reportes técnicos</a>
+  </div>
+  <div class="infra-table-wrap">
+    <table class="infra-table">
+      <thead>
+        <tr>
+          <th>Folio</th>
+          <th>Fecha</th>
+          <th>Ubicación</th>
+          <th>Acciones Realizadas</th>
+          <th>Personal a Cargo</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in ultimos_reportes %}
+        <tr>
+          <td><strong>{{ r.folio }}</strong></td>
+          <td>{{ r.fecha }}</td>
+          <td>{{ r.instalacion }}</td>
+          <td>{{ r.acciones|truncatechars:120 }}</td>
+          <td>{{ r.personal_cargo }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
 {% endblock %}
