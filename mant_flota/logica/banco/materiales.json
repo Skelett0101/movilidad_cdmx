@@ -1,0 +1,50 @@
+[
+  {
+    "clave": "MAT-001",
+    "nombre": "Balata de freno",
+    "unidad": "pza",
+    "existencia": 8,
+    "minimo": 10,
+    "costo_unitario": 450.0
+  },
+  {
+    "clave": "MAT-002",
+    "nombre": "Filtro de aceite",
+    "unidad": "pza",
+    "existencia": 20,
+    "minimo": 5,
+    "costo_unitario": 180.5
+  },
+  {
+    "clave": "MAT-003",
+    "nombre": "Aceite hidráulico",
+    "unidad": "litro",
+    "existencia": 4,
+    "minimo": 12,
+    "costo_unitario": 95.0
+  },
+  {
+    "clave": "MAT-004",
+    "nombre": "Llanta",
+    "unidad": "pza",
+    "existencia": 6,
+    "minimo": 4,
+    "costo_unitario": 3200.0
+  },
+  {
+    "clave": "MAT-005",
+    "nombre": "Kit de válvulas",
+    "unidad": "juego",
+    "existencia": 2,
+    "minimo": 3,
+    "costo_unitario": 1850.0
+  },
+  {
+    "clave": "MAT-006",
+    "nombre": "Proyector LED",
+    "unidad": "pza",
+    "existencia": 9,
+    "minimo": 4,
+    "costo_unitario": 780.0
+  }
+]
