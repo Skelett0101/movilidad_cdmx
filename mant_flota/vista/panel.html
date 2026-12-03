@@ -1,5 +1,160 @@
-{% extends 'core/panel.html' %}
+{% extends 'mant_flota/vista/base_flota.html' %}
 
-{% block contenido_depto %}
-  <p>Aquí va la pantalla de Mantenimiento de flota. Edita este archivo.</p>
+{% block seccion %}
+<div class="kpis">
+  <div class="kpi"><b>{{ kpi_abiertas }}</b>Órdenes abiertas</div>
+  <div class="kpi"><b>{{ kpi_taller }}</b>Unidades en taller</div>
+  <div class="kpi"><b>{{ kpi_vencidas }}</b>Fuera de fecha</div>
+  <div class="kpi"><b>{{ kpi_faltantes }}</b>Materiales bajo mínimo</div>
+</div>
+
+{% if not unidades %}
+<p class="aviso error">Todavía no hay unidades en la flota. <a href="{% url 'mant_flota:unidades' %}">Da de alta la primera</a> para poder abrir órdenes de trabajo.</p>
+{% endif %}
+
+<h2 class="titulo-seccion">Reportes por clasificar ({{ pendientes|length }})</h2>
+<p class="meta">Ingeniería sólo manda el reporte; aquí decides medio, importancia, tipo, unidad, fecha y presupuesto.</p>
+
+{% for m in pendientes %}
+<article class="reporte">
+  <header>
+    <strong>{{ m.asunto }}</strong>
+    <span class="meta">De {{ m.de_nombre }} · {{ m.fecha|slice:":16" }} · reporte {{ m.id }}</span>
+  </header>
+  {% if m.datos %}
+  <dl class="datos-reporte">
+    {% for clave, valor in m.datos.items %}<dt>{{ clave }}:</dt><dd>{{ valor }}</dd>{% endfor %}
+  </dl>
+  {% endif %}
+  <form method="post" class="campos">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="abrir">
+    <input type="hidden" name="notif" value="{{ m.id }}">
+    <div>
+      <label for="unidad-{{ m.id }}">Unidad</label>
+      <select id="unidad-{{ m.id }}" name="unidad" required>
+        {% for unidad in unidades %}
+        <option value="{{ unidad.numero_economico }}"
+          {% if m.datos.unidad == unidad.numero_economico %}selected{% endif %}>
+          {{ unidad.numero_economico }} · {{ unidad.tipo_nombre }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="medio-{{ m.id }}">Medio</label>
+      <select id="medio-{{ m.id }}" name="medio">
+        <option value="">—</option>
+        {% for clave, nombre in medios %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="importancia-{{ m.id }}">Importancia</label>
+      <select id="importancia-{{ m.id }}" name="importancia">
+        <option value="">—</option>
+        {% for clave, nombre in importancias %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="tipo-{{ m.id }}">Tipo</label>
+      <select id="tipo-{{ m.id }}" name="tipo">
+        <option value="">—</option>
+        {% for clave, nombre in tipos %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="compromiso-{{ m.id }}">Fecha límite</label>
+      <input id="compromiso-{{ m.id }}" type="date" name="fecha_compromiso">
+    </div>
+    <div>
+      <label for="presupuesto-{{ m.id }}">Presupuesto</label>
+      <input id="presupuesto-{{ m.id }}" type="number" name="presupuesto" min="0" step="0.01" placeholder="0.00">
+    </div>
+    <div class="ancho">
+      <label for="falla-{{ m.id }}">Falla reportada</label>
+      <textarea id="falla-{{ m.id }}" name="falla" rows="2">{{ m.datos.motivo|default:'' }}{% if m.datos.observaciones %} {{ m.datos.observaciones }}{% endif %}</textarea>
+    </div>
+    <button class="btn-c" type="submit" {% if not unidades %}disabled{% endif %}>Abrir orden de trabajo</button>
+  </form>
+</article>
+{% empty %}
+<p class="vacio">No hay reportes pendientes en el buzón.</p>
+{% endfor %}
+
+<section class="bloque">
+  <h3>Registrar reporte recibido por otro medio</h3>
+  <p class="meta">Para avisos que llegan por radio, teléfono o en persona, sin pasar por el buzón de Ingeniería.</p>
+  <form method="post" class="campos">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="nueva">
+    <div>
+      <label for="nueva-unidad">Unidad</label>
+      <select id="nueva-unidad" name="unidad" required>
+        {% for unidad in unidades %}
+        <option value="{{ unidad.numero_economico }}">{{ unidad.numero_economico }} · {{ unidad.tipo_nombre }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="nueva-linea">Línea</label>
+      <input id="nueva-linea" name="linea" placeholder="3">
+    </div>
+    <div>
+      <label for="nueva-medio">Medio</label>
+      <select id="nueva-medio" name="medio">
+        <option value="">—</option>
+        {% for clave, nombre in medios %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="nueva-importancia">Importancia</label>
+      <select id="nueva-importancia" name="importancia">
+        <option value="">—</option>
+        {% for clave, nombre in importancias %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="nueva-tipo">Tipo</label>
+      <select id="nueva-tipo" name="tipo">
+        <option value="">—</option>
+        {% for clave, nombre in tipos %}<option value="{{ clave }}">{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="nueva-compromiso">Fecha límite</label>
+      <input id="nueva-compromiso" type="date" name="fecha_compromiso">
+    </div>
+    <div>
+      <label for="nueva-presupuesto">Presupuesto</label>
+      <input id="nueva-presupuesto" type="number" name="presupuesto" min="0" step="0.01" placeholder="0.00">
+    </div>
+    <div class="ancho">
+      <label for="nueva-falla">Falla o trabajo solicitado</label>
+      <textarea id="nueva-falla" name="falla" rows="2"></textarea>
+    </div>
+    <button class="btn-c" type="submit" {% if not unidades %}disabled{% endif %}>Abrir orden de trabajo</button>
+  </form>
+</section>
+
+{% if recibidos %}
+<h2 class="titulo-seccion">Buzón de reportes</h2>
+<div class="tabla-wrap">
+  <table class="tabla">
+    <thead><tr><th>Recibido</th><th>De</th><th>Asunto</th><th>Orden</th></tr></thead>
+    <tbody>
+      {% for m in recibidos %}
+      <tr>
+        <td>{{ m.fecha|slice:":16" }}</td>
+        <td>{{ m.de_nombre }}</td>
+        <td>{{ m.asunto }}</td>
+        <td>
+          {% if m.folio %}<a href="{% url 'mant_flota:orden' m.folio %}">{{ m.folio }}</a>
+          {% else %}<span class="marca">Por clasificar</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 {% endblock %}

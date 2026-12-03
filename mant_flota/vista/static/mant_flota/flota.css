@@ -1,0 +1,70 @@
+/* Estilos de Mantenimiento de flota. Usan las variables del sistema
+   (--fondo, --papel, --texto, --suave, --linea, --c, --on) para respetar el
+   tema claro/oscuro que ya trae core/base.html. */
+
+.titulo-seccion{margin:22px 0 6px;font-size:1.05rem}
+.bloque{margin:0 0 26px}
+.bloque h3{margin:0 0 10px;font-size:.98rem}
+.meta{font-size:.82rem;color:var(--suave)}
+
+/* Reportes entrantes */
+.reporte{border:1px solid var(--linea);border-radius:10px;padding:14px;margin:0 0 14px;background:var(--fondo)}
+.reporte header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:8px}
+.datos-reporte{margin:0 0 10px;font-size:.88rem}
+.datos-reporte dt{display:inline;font-weight:600}
+.datos-reporte dd{display:inline;margin:0 0 0 4px}
+.datos-reporte dd::after{content:"";display:block}
+
+/* Formularios en rejilla */
+.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.campos label{margin-top:0}
+.campos .ancho{grid-column:1/-1}
+.campos .btn-c{margin-top:0}
+.filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:0 0 14px;align-items:end}
+.filtros label{margin-top:0}
+.filtros .btn-c{margin-top:0}
+
+/* Envío de reportes */
+.checks{display:grid;gap:6px}
+.checks label{display:flex;align-items:center;gap:8px;margin:0;font-weight:500}
+.checks input{width:auto}
+
+/* Marcas de importancia y estatus */
+.marca{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:.05rem .5rem;font-size:.76rem;font-weight:600;white-space:nowrap}
+.imp-critica{color:#B3121F;background:#fde8e8}
+.imp-alta{color:#8A3F0B;background:#fdf0e2}
+.imp-media{color:#0B5C8A;background:#e6f4fb}
+.imp-baja{color:#3F3F46;background:#f1f1f3}
+.est-recibido{color:#3F3F46;background:#f1f1f3}
+.est-programado{color:#0B5C8A;background:#e6f4fb}
+.est-en_proceso{color:#8A3F0B;background:#fdf0e2}
+.est-terminado{color:#14532D;background:#e6f4ea}
+.est-entregado{color:#14532D;background:#d1fae5}
+.est-cancelado{color:#B3121F;background:#fde8e8}
+.estado-disponible{color:#14532D;background:#e6f4ea}
+.estado-en_taller{color:#8A3F0B;background:#fdf0e2}
+.estado-fuera_servicio{color:#B3121F;background:#fde8e8}
+.vencida{color:#B3121F;font-weight:600}
+
+/* Bitácora */
+.bitacora{list-style:none;margin:0;padding:0;font-size:.9rem}
+.bitacora li{border-left:3px solid var(--linea);padding:6px 0 6px 12px;margin:0 0 8px}
+.bitacora .meta{display:block}
+
+/* Hoja de entrega de unidad */
+.hoja-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}
+.hoja-head h2{margin:0}
+.hoja-head .btn-ghost{margin-top:0}
+.ficha{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 18px;font-size:.94rem}
+.ficha dt{font-weight:600;color:var(--suave)}
+.ficha dd{margin:0}
+.firmas{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:34px}
+.firmas span{display:block;border-top:1px solid var(--texto)}
+.firmas p{margin:6px 0 0;font-size:.82rem;color:var(--suave)}
+
+@media print{
+  .bar,.stripe,.subnav,.dh,.impresion{display:none}
+  .panel{border:0;padding:0}
+  body{background:#fff;background-image:none}
+  .aviso{display:none}
+}
