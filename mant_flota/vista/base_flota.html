@@ -1,0 +1,26 @@
+{% extends 'core/base.html' %}
+{% load static %}
+{% block title %}{{ depto.nombre }} · Movilidad CDMX{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'mant_flota/flota.css' %}">
+<div class="dh" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <div class="wrap">
+    <h1>{{ depto.nombre }}</h1>
+    <p>{{ depto.descripcion }}</p>
+  </div>
+</div>
+<div class="wrap" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  {% if messages %}{% for m in messages %}<div class="aviso {{ m.tags }}">{{ m }}</div>{% endfor %}{% endif %}
+  <nav class="subnav" aria-label="Secciones de Mantenimiento de flota">
+    <a href="{% url 'mant_flota:panel' %}" {% if seccion == 'panel' %}class="activo"{% endif %}>Reportes recibidos</a>
+    <a href="{% url 'mant_flota:ordenes' %}" {% if seccion == 'ordenes' or seccion == 'orden' %}class="activo"{% endif %}>Órdenes de trabajo</a>
+    <a href="{% url 'mant_flota:unidades' %}" {% if seccion == 'unidades' %}class="activo"{% endif %}>Unidades</a>
+    <a href="{% url 'mant_flota:inventario' %}" {% if seccion == 'inventario' %}class="activo"{% endif %}>Inventario</a>
+    <a href="{% url 'mant_flota:costos' %}" {% if seccion == 'costos' %}class="activo"{% endif %}>Costos y presupuesto</a>
+    <a href="{% url 'mant_flota:reportes' %}" {% if seccion == 'reportes' or seccion == 'entrega' %}class="activo"{% endif %}>Reportes</a>
+  </nav>
+  <div class="panel seccion">
+    {% block seccion %}{% endblock %}
+  </div>
+</div>
+{% endblock %}
