@@ -1,0 +1,73 @@
+{% extends 'mant_flota/vista/base_flota.html' %}
+{% block seccion %}
+<div class="hoja">
+  <header class="hoja-head">
+    <div>
+      <h2>Entrega de unidad</h2>
+      <p class="meta">Orden {{ orden.folio }} · {{ depto.nombre }}</p>
+    </div>
+    <button class="btn-ghost impresion" type="button" onclick="window.print()">Imprimir</button>
+  </header>
+
+  <dl class="ficha">
+    <dt>Unidad</dt><dd>{{ orden.unidad }}</dd>
+    <dt>Línea</dt><dd>{{ orden.linea|default:"—" }}</dd>
+    <dt>Estación o base</dt><dd>{{ orden.estacion|default:"—" }}</dd>
+    <dt>Estatus</dt><dd>{{ estatus_nombre }}</dd>
+    <dt>Tipo de trabajo</dt><dd>{{ tipo_nombre }}</dd>
+    <dt>Importancia</dt><dd>{{ importancia_nombre }}</dd>
+    <dt>Medio de reporte</dt><dd>{{ medio_nombre }}</dd>
+    {% if orden.origen %}<dt>Reporte de origen</dt><dd>{{ orden.origen }} · {{ orden.origen_asunto|default:"sin asunto" }}</dd>{% endif %}
+    <dt>Fecha del reporte</dt><dd>{% if reporte %}{{ reporte|date:"d/m/Y H:i" }}{% else %}—{% endif %}</dd>
+    <dt>Fecha límite</dt><dd>{% if compromiso %}{{ compromiso|date:"d/m/Y" }}{% else %}—{% endif %}</dd>
+    <dt>Fecha de entrega</dt><dd>{% if fecha_entrega %}{{ fecha_entrega|date:"d/m/Y" }}{% else %}Pendiente{% endif %}</dd>
+    <dt>Responsable</dt><dd>{{ orden.responsable|default:"—" }}</dd>
+  </dl>
+
+  <h3>Falla reportada y trabajo realizado</h3>
+  <p>{{ orden.falla|default:"Sin descripción." }}</p>
+  {% if orden.notas %}<p class="meta">Notas: {{ orden.notas }}</p>{% endif %}
+
+  <h3>Material utilizado</h3>
+  <div class="tabla-wrap">
+    <table class="tabla">
+      <thead><tr><th>Clave</th><th>Material</th><th class="num">Cantidad</th><th class="num">Costo unitario</th><th class="num">Total</th></tr></thead>
+      <tbody>
+        {% for m in materiales %}
+        <tr>
+          <td>{{ m.clave }}</td>
+          <td>{{ m.nombre }}</td>
+          <td class="num">{{ m.cantidad }} {{ m.unidad }}</td>
+          <td class="num">${{ m.costo_unitario|floatformat:2 }}</td>
+          <td class="num">${{ m.total|floatformat:2 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="vacio">No se cargó material a esta orden.</td></tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><th colspan="4">Refacciones</th><th class="num">${{ costo_materiales|floatformat:2 }}</th></tr>
+        <tr><th colspan="4">Mano de obra</th><th class="num">${{ orden.mano_obra|floatformat:2 }}</th></tr>
+        <tr><th colspan="4">Costo total</th><th class="num">${{ costo_total|floatformat:2 }}</th></tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <h3>Seguimiento</h3>
+  <ul class="bitacora">
+    {% for paso in historial %}
+    <li>
+      <span class="meta">{% if paso.cuando %}{{ paso.cuando|date:"d/m/Y H:i" }}{% else %}—{% endif %} · {{ paso.usuario }} · {{ paso.estatus }}</span>
+      {{ paso.nota }}
+    </li>
+    {% empty %}
+    <li class="vacio">Sin movimientos registrados.</li>
+    {% endfor %}
+  </ul>
+
+  <div class="firmas">
+    <div><span></span><p>Entrega · Jefatura de Mantenimiento de flota</p></div>
+    <div><span></span><p>Recibe · Operador o resguardo de la unidad</p></div>
+  </div>
+</div>
+{% endblock %}
