@@ -1,0 +1,693 @@
+<style>
+  /* Aprovecha el ancho completo del monitor sin tocar core/ ni cambiar colores/tipografía */
+  *:has(> .grid .op-subnav) {
+    max-width: min(1540px, 96vw) !important;
+  }
+  .grid:has(.op-subnav) {
+    grid-template-columns: minmax(0, 1fr) 275px !important;
+    gap: 18px !important;
+    padding: 18px 0 32px !important;
+    align-items: start;
+  }
+  .grid:has(.op-subnav) > .panel:first-child {
+    padding: 18px 20px !important;
+  }
+  .grid:has(.op-subnav) > .panel:last-child {
+    padding: 16px 18px !important;
+  }
+
+  /* Oculta el formulario de "Enviar notificación" en las tres vistas sin ocultar "Bandeja" */
+  .grid:has(.op-subnav) form:has(textarea) {
+    display: none !important;
+  }
+
+  /* Oculta "Bandeja" en Asignación de Unidades y Credencial / Tarjetón */
+  .grid:has([data-ocultar-bandeja]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .grid:has([data-ocultar-bandeja]) > :not(:has(.op-subnav)) {
+    display: none !important;
+  }
+
+  @media (max-width: 1120px) {
+    .grid:has(.op-subnav) {
+      grid-template-columns: 1fr !important;
+    }
+  }
+
+  /* Barra superior: pestañas + métricas compactas en una sola línea */
+  .op-top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--linea);
+  }
+  .op-subnav {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 4px;
+    background: var(--fondo);
+    border: 1px solid var(--linea);
+    border-radius: 9px;
+  }
+  .op-subnav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0.45rem 0.85rem;
+    border-radius: 6px;
+    color: var(--texto);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 500;
+    border: 1px solid transparent;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .op-subnav a:hover {
+    background: var(--papel);
+    border-color: var(--linea);
+  }
+  .op-subnav a.activo {
+    background: var(--c);
+    color: var(--on);
+    font-weight: 600;
+  }
+  .op-subnav svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  /* Indicadores horizontales compactos */
+  .op-strip-kpis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .op-strip-kpi {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: var(--fondo);
+    border: 1px solid var(--linea);
+    border-left: 3px solid var(--c);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    color: var(--suave);
+  }
+  .op-strip-kpi b {
+    font-family: var(--f1);
+    font-size: 1.15rem;
+    color: var(--texto);
+    line-height: 1;
+  }
+
+  /* Grid interno equilibrado */
+  .op-work-grid {
+    display: grid;
+    grid-template-columns: 350px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .op-work-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Tarjetas internas */
+  .op-card {
+    background: var(--fondo);
+    border: 1px solid var(--linea);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .op-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--linea);
+    flex-wrap: wrap;
+  }
+  .op-card-head h2 {
+    margin: 0;
+    font-family: var(--f1);
+    font-size: 1.02rem;
+    color: var(--texto);
+  }
+  .op-card-head small {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--suave);
+    margin-top: 2px;
+  }
+
+  /* Pasos compactos de formulario */
+  .op-step-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    margin: 10px 0 4px;
+    font-size: 0.85rem;
+    color: var(--texto);
+  }
+  .op-step-num {
+    width: 19px;
+    height: 19px;
+    border-radius: 99px;
+    background: var(--c);
+    color: var(--on);
+    font-family: var(--f1);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .op-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .op-card input,
+  .op-card select {
+    padding: 0.48rem 0.65rem;
+    font-size: 0.88rem;
+  }
+
+  /* Cargador y vista previa de fotografía */
+  .op-foto-upload-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--papel);
+    border: 1px dashed color-mix(in srgb, var(--c) 45%, var(--linea));
+    border-radius: 8px;
+  }
+  .op-foto-preview {
+    width: 50px;
+    height: 56px;
+    border-radius: 7px;
+    border: 1.5px solid var(--c);
+    background: color-mix(in srgb, var(--c) 10%, var(--fondo));
+    color: var(--c);
+    font-family: var(--f1);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .op-foto-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* Tarjeta de licencia verificada */
+  .op-lic-card {
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: var(--papel);
+    border: 1px solid color-mix(in srgb, var(--c) 30%, var(--linea));
+    border-left: 4px solid var(--c);
+    border-radius: 7px;
+    font-size: 0.83rem;
+  }
+  .op-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .op-chip {
+    display: inline-block;
+    padding: 2px 7px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    border-radius: 5px;
+    background: var(--fondo);
+    border: 1px solid var(--linea);
+    color: var(--texto);
+  }
+
+  /* Barra de asignación rápida */
+  .op-agent-bar-box {
+    background: var(--fondo);
+    border: 1px solid var(--linea);
+    border-left: 4px solid var(--c);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .op-agent-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .op-agent-top h2 {
+    margin: 0;
+    font-family: var(--f1);
+    font-size: 0.98rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .op-quick-prompts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .op-quick-btn {
+    background: var(--papel);
+    border: 1px solid var(--linea);
+    color: var(--texto);
+    padding: 0.3rem 0.68rem;
+    border-radius: 99px;
+    font-size: 0.78rem;
+    font-weight: 500;
+  }
+  .op-quick-btn:hover {
+    border-color: var(--c);
+  }
+  .op-agent-form {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .op-agent-form input {
+    flex: 1;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.88rem;
+  }
+  .op-agent-output {
+    margin-top: 10px;
+    padding: 10px 12px;
+    background: var(--papel);
+    border: 1px solid var(--linea);
+    border-radius: 8px;
+    font-size: 0.86rem;
+  }
+  .op-ml-meter {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--linea);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.8rem;
+  }
+  .op-ml-bar {
+    flex: 1;
+    max-width: 220px;
+    height: 7px;
+    background: var(--linea);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .op-ml-fill {
+    height: 100%;
+    background: var(--c);
+  }
+
+  /* Tablas */
+  table.op-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.87rem;
+    background: var(--papel);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .op-tabla th {
+    text-align: left;
+    padding: 0.55rem 0.7rem;
+    background: var(--papel);
+    border-bottom: 2px solid var(--linea);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--suave);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .op-tabla td {
+    padding: 0.6rem 0.7rem;
+    border-bottom: 1px solid var(--linea);
+    vertical-align: middle;
+  }
+  .op-tabla tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .op-tabla tbody tr:hover {
+    background: color-mix(in srgb, var(--c) 4%, var(--papel));
+  }
+  .op-user-cell {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .op-mini-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--c) 14%, var(--fondo));
+    color: var(--c);
+    font-family: var(--f1);
+    font-weight: 700;
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .op-mini-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .op-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0.18rem 0.55rem;
+    border-radius: 99px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    border: 1px solid var(--linea);
+    background: var(--fondo);
+    color: var(--texto);
+    white-space: nowrap;
+  }
+  .op-badge.solido {
+    background: var(--c);
+    color: var(--on);
+    border-color: var(--c);
+  }
+  .op-badge.alerta {
+    background: #fde8e8;
+    color: #7f1d1d;
+    border-color: #f8b4b4;
+  }
+  .op-badge.neutro {
+    background: #fef3c7;
+    color: #78350f;
+    border-color: #fcd34d;
+  }
+  .op-badge.ok {
+    background: #e6f4ea;
+    color: #14532d;
+    border-color: #b7e1cd;
+  }
+</style>
+
+<script>
+const OPERATIVO_STORAGE_KEYS = {
+  OPERADORES: 'movilidad_cdmx_operadores_v4',
+  ASIGNACIONES: 'movilidad_cdmx_asignaciones_v4'
+};
+
+const MEDIOS_TRANSPORTE = {
+  'Metro': {
+    licencia: 'Tipo E',
+    unidades: ['Tren Neumático (9 carros)', 'Tren Férreo Línea A']
+  },
+  'Cablebús': {
+    licencia: 'Tipo E',
+    unidades: ['Cabina Teleférico (10 pax)', 'Operación de Estación Motriz']
+  },
+  'Ecobici': {
+    licencia: 'Tipo B',
+    unidades: ['Van de Balanceo Ecobici', 'Camioneta de Redistribución']
+  },
+  'RTP': {
+    licencia: 'Tipo C',
+    unidades: ['Autobús Convencional RTP (12m)', 'Autobús Servicio Express']
+  },
+  'Metrobús': {
+    licencia: 'Tipo E',
+    unidades: ['Autobús Articulado (18m)', 'Autobús Biarticulado (24m)']
+  },
+  'Trolebús': {
+    licencia: 'Tipo E',
+    unidades: ['Trolebús Sencillo Cero Emisiones', 'Trolebús Articulado']
+  },
+  'Tren ligero': {
+    licencia: 'Tipo E',
+    unidades: ['Tren Ligero Articulado (Xochimilco-Tasqueña)']
+  }
+};
+
+const REGLAS_LICENCIA = {
+  'Tipo B': {
+    descripcion: 'Unidades ligeras de balanceo y apoyo logístico.',
+    medios: ['Ecobici']
+  },
+  'Tipo C': {
+    descripcion: 'Transporte colectivo de superficie en autobuses convencionales.',
+    medios: ['RTP', 'Ecobici']
+  },
+  'Tipo E': {
+    descripcion: 'Sistemas estructurados, eléctricos y ferroviarios.',
+    medios: ['Metro', 'Cablebús', 'Ecobici', 'RTP', 'Metrobús', 'Trolebús', 'Tren ligero']
+  }
+};
+
+/* 6 con licencia registrada + 4 "en crudo" (sin licencia) para probar el alta y habilitación */
+const OPERADORES_INICIALES = [
+  { id: 'E-003', nombre: 'Ana Gutiérrez Pérez', puesto: 'Operadora', licencia: 'Tipo E', folioLicencia: 'TARJ-CDMX-40912', vigencia: '2027-08-15', estatus: 'En ruta', foto: '' },
+  { id: 'E-011', nombre: 'Carlos Mendoza Ruiz', puesto: 'Operador', licencia: 'Tipo E', folioLicencia: 'TARJ-CDMX-41205', vigencia: '2027-11-20', estatus: 'Disponible', foto: '' },
+  { id: 'E-012', nombre: 'Laura Elena Vázquez Soto', puesto: 'Operadora', licencia: 'Tipo C', folioLicencia: 'TARJ-CDMX-38741', vigencia: '2027-04-20', estatus: 'Disponible', foto: '' },
+  { id: 'E-013', nombre: 'Jorge Alberto Ramírez Cruz', puesto: 'Operador', licencia: 'Tipo E', folioLicencia: 'TARJ-CDMX-51204', vigencia: '2028-01-10', estatus: 'Disponible', foto: '' },
+  { id: 'E-014', nombre: 'María Fernanda Ortiz León', puesto: 'Operadora', licencia: 'Tipo B', folioLicencia: 'TARJ-CDMX-29108', vigencia: '2027-11-30', estatus: 'Disponible', foto: '' },
+  { id: 'E-015', nombre: 'Héctor Manuel Silva Paredes', puesto: 'Operador', licencia: 'Tipo C', folioLicencia: 'TARJ-CDMX-19833', vigencia: '2025-10-01', estatus: 'Licencia vencida', foto: '' },
+  { id: 'E-016', nombre: 'Valeria Morales Domínguez', puesto: 'Operadora', licencia: '', folioLicencia: '', vigencia: '', estatus: 'Sin licencia', foto: '' },
+  { id: 'E-017', nombre: 'Ricardo Reyes Hernández', puesto: 'Operador', licencia: '', folioLicencia: '', vigencia: '', estatus: 'Sin licencia', foto: '' },
+  { id: 'E-018', nombre: 'Gabriela Chávez Aguilar', puesto: 'Operadora', licencia: '', folioLicencia: '', vigencia: '', estatus: 'Sin licencia', foto: '' },
+  { id: 'E-019', nombre: 'Fernando Delgado Castro', puesto: 'Operador', licencia: '', folioLicencia: '', vigencia: '', estatus: 'Sin licencia', foto: '' }
+];
+
+const ASIGNACIONES_INICIALES = [
+  {
+    folio: 'CRED-OP-2026-001',
+    operadorId: 'E-003',
+    operadorNombre: 'Ana Gutiérrez Pérez',
+    puesto: 'Operadora',
+    licencia: 'Tipo E',
+    folioLicencia: 'TARJ-CDMX-40912',
+    medio: 'Metrobús',
+    tipoUnidad: 'Autobús Articulado (18m)',
+    numeroEconomico: 'MB-142',
+    ruta: 'Red Metrobús · Troncal Principal',
+    turno: 'Matutino (05:00 - 13:00)',
+    fechaAsignacion: '2026-12-02',
+    scoreML: 96.4,
+    foto: ''
+  }
+];
+
+function obtenerOperadores() {
+  const raw = localStorage.getItem(OPERATIVO_STORAGE_KEYS.OPERADORES);
+  if (!raw) {
+    localStorage.setItem(OPERATIVO_STORAGE_KEYS.OPERADORES, JSON.stringify(OPERADORES_INICIALES));
+    return [...OPERADORES_INICIALES];
+  }
+  return JSON.parse(raw);
+}
+
+function guardarOperadores(lista) {
+  localStorage.setItem(OPERATIVO_STORAGE_KEYS.OPERADORES, JSON.stringify(lista));
+}
+
+function obtenerAsignaciones() {
+  const raw = localStorage.getItem(OPERATIVO_STORAGE_KEYS.ASIGNACIONES);
+  if (!raw) {
+    localStorage.setItem(OPERATIVO_STORAGE_KEYS.ASIGNACIONES, JSON.stringify(ASIGNACIONES_INICIALES));
+    return [...ASIGNACIONES_INICIALES];
+  }
+  return JSON.parse(raw);
+}
+
+function guardarAsignaciones(lista) {
+  localStorage.setItem(OPERATIVO_STORAGE_KEYS.ASIGNACIONES, JSON.stringify(lista));
+}
+
+function tieneLicenciaAsignada(op) {
+  return Boolean(op && op.licencia && op.licencia.trim() !== '');
+}
+
+function licenciaEstaVigente(fechaVigencia) {
+  if (!fechaVigencia) return false;
+  const hoy = new Date().toISOString().slice(0, 10);
+  return fechaVigencia >= hoy;
+}
+
+function obtenerIniciales(nombre) {
+  return (nombre || 'OP')
+    .split(' ')
+    .slice(0, 2)
+    .map(p => p[0])
+    .join('')
+    .toUpperCase();
+}
+
+function obtenerFotoAsignacion(asig) {
+  if (asig && asig.foto) return asig.foto;
+  if (asig && asig.operadorId) {
+    const op = obtenerOperadores().find(o => o.id === asig.operadorId);
+    if (op && op.foto) return op.foto;
+  }
+  return '';
+}
+
+function procesarFotoOperador(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('Selecciona un archivo de imagen válido (JPG o PNG).'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        const targetW = 220;
+        const targetH = 240;
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+
+        const scale = Math.max(targetW / img.width, targetH / img.height);
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        const offsetX = (targetW - drawW) / 2;
+        const offsetY = (targetH - drawH) / 2;
+
+        ctx.fillStyle = '#f3f4f6';
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.onerror = () => reject(new Error('No se pudo procesar la fotografía.'));
+      img.src = ev.target.result;
+    };
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo seleccionado.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function restaurarDatosDemo() {
+  localStorage.setItem(OPERATIVO_STORAGE_KEYS.OPERADORES, JSON.stringify(OPERADORES_INICIALES));
+  localStorage.setItem(OPERATIVO_STORAGE_KEYS.ASIGNACIONES, JSON.stringify(ASIGNACIONES_INICIALES));
+  window.location.reload();
+}
+
+/* Sincroniza en segundo plano con MariaDB (rh_empleado) */
+async function sincronizarEmpleadosConBD() {
+  try {
+    const resp = await fetch("{% url 'personal_operativo:empleados_rh_api' %}");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (!data.ok || !Array.isArray(data.empleados) || data.empleados.length === 0) return;
+
+    const locales = obtenerOperadores();
+    const asignaciones = obtenerAsignaciones();
+    const idsEnRuta = new Set(asignaciones.map(a => a.operadorId));
+    const mapaLocal = new Map(locales.map(o => [o.id, o]));
+
+    data.empleados.forEach((emp) => {
+      const previo = mapaLocal.get(emp.id);
+      const activoEnRh = (emp.estatusRh || '').toLowerCase() === 'activo';
+      if (previo) {
+        previo.nombre = emp.nombre;
+        previo.puesto = emp.puesto || previo.puesto || 'Operador';
+        if (!activoEnRh) {
+          previo.estatus = 'Baja en RH';
+        } else if (!tieneLicenciaAsignada(previo)) {
+          previo.estatus = 'Sin licencia';
+        } else if (idsEnRuta.has(emp.id)) {
+          previo.estatus = 'En ruta';
+        } else if (!licenciaEstaVigente(previo.vigencia)) {
+          previo.estatus = 'Licencia vencida';
+        } else {
+          previo.estatus = 'Disponible';
+        }
+      } else {
+        mapaLocal.set(emp.id, {
+          id: emp.id,
+          nombre: emp.nombre,
+          puesto: emp.puesto || 'Operador',
+          licencia: '',
+          folioLicencia: '',
+          vigencia: '',
+          estatus: activoEnRh ? 'Sin licencia' : 'Baja en RH',
+          foto: ''
+        });
+      }
+    });
+
+    guardarOperadores(Array.from(mapaLocal.values()));
+    window.dispatchEvent(new Event('operadoresSincronizados'));
+  } catch (e) {
+    // Mantiene respaldo local si no hay conexión
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const ocultarBandeja = Boolean(document.querySelector('[data-ocultar-bandeja]'));
+
+  document.querySelectorAll('h2').forEach((h2) => {
+    const titulo = h2.textContent.trim().toLowerCase();
+
+    if (titulo === 'enviar notificación') {
+      h2.style.display = 'none';
+      let sig = h2.nextElementSibling;
+      while (sig && sig.tagName !== 'H2') {
+        const siguiente = sig.nextElementSibling;
+        if (sig.tagName === 'FORM' || sig.tagName === 'HR' || sig.tagName === 'P') {
+          sig.style.display = 'none';
+        }
+        sig = siguiente;
+      }
+      const panelContenedor = h2.closest('.panel');
+      if (panelContenedor && !panelContenedor.querySelector('.op-subnav')) {
+        const otrosTitulosVisibles = Array.from(panelContenedor.querySelectorAll('h2')).some(
+          el => el !== h2 && el.style.display !== 'none'
+        );
+        if (!otrosTitulosVisibles) panelContenedor.style.display = 'none';
+      }
+    }
+
+    if (ocultarBandeja && titulo === 'bandeja') {
+      const panelBandeja = h2.closest('.panel');
+      const gridPadre = h2.closest('.grid');
+      if (panelBandeja) panelBandeja.style.display = 'none';
+      if (gridPadre) gridPadre.style.gridTemplateColumns = 'minmax(0, 1fr)';
+    }
+  });
+
+  sincronizarEmpleadosConBD();
+});
+</script>

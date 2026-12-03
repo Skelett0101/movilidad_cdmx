@@ -1,0 +1,458 @@
+{% extends 'core/panel.html' %}
+
+{% block contenido_depto %}
+{% include 'personal_operativo/vista/_store.html' %}
+<span data-ocultar-bandeja hidden></span>
+<input type="hidden" id="csrf-token" value="{{ csrf_token }}">
+
+<style>
+  .cred-grid {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .cred-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .tarjeton-stage {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 6px 0;
+  }
+  .tarjeton-h {
+    width: 100%;
+    max-width: 720px;
+    background: var(--papel);
+    border: 2px solid var(--c);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.08);
+  }
+  .tarjeton-h-head {
+    background: var(--c);
+    color: var(--on);
+    padding: 14px 22px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+  }
+  .tarjeton-h-head small {
+    display: block;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    opacity: 0.88;
+    font-weight: 600;
+  }
+  .tarjeton-h-head h3 {
+    margin: 2px 0 0;
+    font-family: var(--f1);
+    font-size: 1.15rem;
+  }
+  .tarjeton-folio-box {
+    background: color-mix(in srgb, var(--on) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--on) 35%, transparent);
+    padding: 5px 12px;
+    border-radius: 7px;
+    text-align: right;
+  }
+  .tarjeton-folio-box span {
+    display: block;
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.85;
+  }
+  .tarjeton-folio-box strong {
+    font-family: var(--f1);
+    font-size: 0.92rem;
+  }
+
+  .tarjeton-h-body {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 18px;
+    padding: 18px 22px;
+  }
+  @media (max-width: 680px) {
+    .tarjeton-h-body {
+      grid-template-columns: 1fr;
+    }
+  }
+  .tarjeton-col-izq {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding-right: 16px;
+    border-right: 1px solid var(--linea);
+  }
+  @media (max-width: 680px) {
+    .tarjeton-col-izq {
+      border-right: 0;
+      border-bottom: 1px solid var(--linea);
+      padding-right: 0;
+      padding-bottom: 14px;
+    }
+  }
+  .tarjeton-foto {
+    width: 88px;
+    height: 96px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--c) 12%, var(--fondo));
+    border: 2px solid var(--c);
+    color: var(--c);
+    font-family: var(--f1);
+    font-weight: 700;
+    font-size: 1.6rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .tarjeton-foto img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .tarjeton-foto span {
+    font-size: 0.62rem;
+    letter-spacing: 0.05em;
+    margin-top: 2px;
+  }
+  .tarjeton-nombre {
+    font-family: var(--f1);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--texto);
+    line-height: 1.25;
+    margin-bottom: 4px;
+  }
+  .tarjeton-puesto {
+    font-size: 0.78rem;
+    color: var(--suave);
+    margin-bottom: 8px;
+  }
+
+  .tarjeton-col-der {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .tarjeton-unidad-banner {
+    padding: 11px 14px;
+    background: color-mix(in srgb, var(--c) 8%, var(--fondo));
+    border: 1px solid color-mix(in srgb, var(--c) 28%, var(--linea));
+    border-left: 5px solid var(--c);
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .tarjeton-unidad-banner small {
+    display: block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--suave);
+    font-weight: 600;
+  }
+  .tarjeton-unidad-banner strong {
+    font-family: var(--f1);
+    font-size: 1.02rem;
+    color: var(--texto);
+  }
+  .tarjeton-datos-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .tarjeton-dato {
+    padding: 8px 10px;
+    background: var(--fondo);
+    border: 1px solid var(--linea);
+    border-radius: 7px;
+  }
+  .tarjeton-dato small {
+    display: block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--suave);
+    font-weight: 600;
+  }
+  .tarjeton-dato strong {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--texto);
+    margin-top: 2px;
+  }
+
+  .tarjeton-h-foot {
+    padding: 10px 22px;
+    background: var(--fondo);
+    border-top: 1px dashed var(--linea);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.74rem;
+    color: var(--suave);
+  }
+  .codigo-barras {
+    height: 22px;
+    width: 150px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--texto) 0px,
+      var(--texto) 2px,
+      transparent 2px,
+      transparent 5px,
+      var(--texto) 5px,
+      var(--texto) 8px,
+      transparent 8px,
+      transparent 10px
+    );
+  }
+  @media print {
+    body * { visibility: hidden; }
+    #area-impresion, #area-impresion * { visibility: visible; }
+    #area-impresion {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 100%;
+      padding: 20px;
+    }
+  }
+</style>
+
+<div class="op-top-bar">
+  <nav class="op-subnav" aria-label="Navegación de Personal Operativo">
+    <a href="{% url 'personal_operativo:panel' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 20v-6h6v6"/></svg>
+      Asignación de Unidades
+    </a>
+    <a href="{% url 'personal_operativo:operadores' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Operadores y Licencias
+    </a>
+    <a href="{% url 'personal_operativo:credencial' %}" class="activo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.2"/><path d="M14 10h5M14 14h4"/></svg>
+      Credencial / Tarjetón
+    </a>
+  </nav>
+
+  <div class="op-strip-kpis">
+    <div class="op-strip-kpi"><b id="kpi-total-cred">0</b><span>Tarjetones emitidos</span></div>
+  </div>
+</div>
+
+<div class="cred-grid">
+  <!-- Control izquierdo -->
+  <section class="op-card">
+    <div class="op-card-head">
+      <div>
+        <h2>Emisión y Validación</h2>
+        <small>Impresión PDF y verificación de tarjetón</small>
+      </div>
+    </div>
+
+    <label class="op-step-label" for="sel-credencial"><span class="op-step-num">1</span>Folio Asignado</label>
+    <select id="sel-credencial"></select>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+      <button type="button" class="btn-c" style="margin-top:0; padding:0.5rem 0.9rem; font-size:0.86rem;" onclick="window.print()">Imprimir / PDF</button>
+      <button type="button" class="btn-ghost" style="margin-top:0; padding:0.46rem 0.8rem; font-size:0.84rem;" id="btn-validar-tarjeton">Validar Tarjetón</button>
+    </div>
+
+    <div id="resultado-validacion" class="op-agent-output" style="display:none;"></div>
+
+    <div class="op-lic-card" style="margin-top:14px;">
+      <strong>Control administrativo interno</strong>
+      <div style="margin-top:4px; color:var(--suave); line-height:1.4;">
+        Acredita que la licencia vigente corresponde al sistema y vehículo asignado antes de salir a ruta.
+      </div>
+    </div>
+  </section>
+
+  <!-- Tarjetón horizontal derecho -->
+  <section class="op-card">
+    <div class="op-card-head">
+      <div>
+        <h2>Vista Previa del Tarjetón Oficial</h2>
+        <small>Formato apaisado para portación en cabina o estación</small>
+      </div>
+      <span class="op-badge solido">Autorizado en ruta</span>
+    </div>
+
+    <div id="area-impresion" class="tarjeton-stage">
+      <div id="contenedor-tarjeton" style="width:100%; display:flex; justify-content:center;"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const selCredencial = document.getElementById('sel-credencial');
+  const contenedor = document.getElementById('contenedor-tarjeton');
+  const btnValidar = document.getElementById('btn-validar-tarjeton');
+  const resValidacion = document.getElementById('resultado-validacion');
+  const asignaciones = obtenerAsignaciones();
+
+  document.getElementById('kpi-total-cred').textContent = asignaciones.length;
+
+  function formatearElemento(clase) {
+    if (clase === 'rostro_operador') return 'Identidad del operador';
+    if (clase === 'sello_oficial_movilidad_cdmx') return 'Sello oficial CDMX';
+    if (clase === 'codigo_barras_control') return 'Código de control';
+    if (clase && clase.startsWith('badge_licencia_')) return 'Categoría de licencia';
+    return clase;
+  }
+
+  if (asignaciones.length === 0) {
+    selCredencial.innerHTML = '<option value="">Sin asignaciones registradas</option>';
+    contenedor.innerHTML = '<div class="aviso error">No hay credenciales generadas. Asigna primero una unidad en la pestaña principal.</div>';
+    btnValidar.disabled = true;
+    return;
+  }
+
+  asignaciones.forEach(a => {
+    const opt = document.createElement('option');
+    opt.value = a.folio;
+    opt.textContent = `${a.folio} · ${a.operadorNombre} (${a.numeroEconomico})`;
+    selCredencial.appendChild(opt);
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  const folioUrl = params.get('folio');
+  if (folioUrl && asignaciones.some(a => a.folio === folioUrl)) {
+    selCredencial.value = folioUrl;
+  }
+
+  function renderTarjeton(folio) {
+    const asig = asignaciones.find(a => a.folio === folio) || asignaciones[0];
+    const iniciales = obtenerIniciales(asig.operadorNombre);
+    const foto = obtenerFotoAsignacion(asig);
+
+    const bloqueFotoHtml = foto
+      ? `
+        <div class="tarjeton-foto">
+          <img src="${foto}" alt="${asig.operadorNombre}">
+        </div>
+        <span class="op-badge" style="margin-bottom:6px; font-size:.72rem;">ID: ${asig.operadorId}</span>
+      `
+      : `
+        <div class="tarjeton-foto">
+          ${iniciales}
+          <span>${asig.operadorId}</span>
+        </div>
+      `;
+
+    contenedor.innerHTML = `
+      <article class="tarjeton-h">
+        <header class="tarjeton-h-head">
+          <div>
+            <small>Movilidad CDMX · Personal Operativo de Ruta</small>
+            <h3>TARJETÓN OPERATIVO DE IDENTIFICACIÓN</h3>
+          </div>
+          <div class="tarjeton-folio-box">
+            <span>Folio Oficial</span>
+            <strong>${asig.folio}</strong>
+          </div>
+        </header>
+
+        <div class="tarjeton-h-body">
+          <div class="tarjeton-col-izq">
+            ${bloqueFotoHtml}
+            <div class="tarjeton-nombre">${asig.operadorNombre}</div>
+            <div class="tarjeton-puesto">${asig.puesto || 'Operador'}</div>
+            <span class="op-badge solido" style="margin-bottom:5px;">Licencia ${asig.licencia}</span>
+            <span class="op-badge">${asig.folioLicencia}</span>
+          </div>
+
+          <div class="tarjeton-col-der">
+            <div class="tarjeton-unidad-banner">
+              <div>
+                <small>Sistema y Unidad Autorizada</small>
+                <strong>${asig.medio || 'Metrobús'} · ${asig.tipoUnidad}</strong>
+              </div>
+              <span class="op-badge solido" style="font-size:.82rem;">Unidad ${asig.numeroEconomico}</span>
+            </div>
+
+            <div class="tarjeton-datos-grid">
+              <div class="tarjeton-dato">
+                <small>Red / Línea Asignada</small>
+                <strong>${asig.ruta}</strong>
+              </div>
+              <div class="tarjeton-dato">
+                <small>Horario / Turno</small>
+                <strong>${asig.turno}</strong>
+              </div>
+              <div class="tarjeton-dato">
+                <small>Fecha de Expedición</small>
+                <strong>${asig.fechaAsignacion}</strong>
+              </div>
+              <div class="tarjeton-dato">
+                <small>Validación Administrativa</small>
+                <strong>Depto. Operativo CDMX</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="tarjeton-h-foot">
+          <div><strong style="color:var(--texto);">Uso administrativo interno:</strong> Válido únicamente para el operador, unidad y turno indicados.</div>
+          <div class="codigo-barras" aria-hidden="true"></div>
+        </footer>
+      </article>
+    `;
+  }
+
+  btnValidar.addEventListener('click', async () => {
+    resValidacion.style.display = 'block';
+    resValidacion.innerHTML = '<em>Verificando elementos oficiales del tarjetón...</em>';
+    const asig = asignaciones.find(a => a.folio === selCredencial.value) || asignaciones[0];
+
+    const resp = await fetch("{% url 'personal_operativo:agente_api' %}", {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.getElementById('csrf-token').value
+      },
+      body: JSON.stringify({
+        prompt: `Verifica la credencial ${asig.folio}`,
+        operadores: obtenerOperadores(),
+        asignaciones: [asig]
+      })
+    });
+    const data = await resp.json();
+    const dets = (data.vision && data.vision.detecciones) || [];
+    const chips = dets.map(d => `<span class="op-chip">${formatearElemento(d.clase)}: ${Math.round(d.confianza * 100)}%</span>`).join('');
+    resValidacion.innerHTML = `
+      <div><strong>${data.respuesta}</strong></div>
+      <div class="op-chip-list">${chips}</div>
+    `;
+  });
+
+  selCredencial.addEventListener('change', () => {
+    resValidacion.style.display = 'none';
+    renderTarjeton(selCredencial.value);
+  });
+
+  renderTarjeton(selCredencial.value);
+});
+</script>
+{% endblock %}
