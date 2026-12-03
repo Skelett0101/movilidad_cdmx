@@ -120,13 +120,52 @@ ingenieria_proyectos/vista/trafico.html · seccion = 'trafico'
   .ip-seg-box label {
     margin-top: 0;
   }
+
+  /* Menú de secciones */
+  .dmenu {
+    display: flex;
+    gap: .4rem;
+    overflow-x: auto;
+    margin: 0 0 1rem;
+    padding: 0 0 .4rem;
+    border-bottom: 2px solid var(--line);
+    scrollbar-width: thin;
+  }
+
+  .dmenu-item {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    padding: .55rem .95rem;
+    border: 2px solid var(--line);
+    border-radius: .6rem;
+    background: var(--panel);
+    color: var(--ink);
+    font: 600 .86rem var(--f2);
+    text-decoration: none;
+  }
+
+  .dmenu-item:hover {
+    border-color: var(--c);
+  }
+
+  .dmenu-item[aria-current="page"] {
+    background: var(--c);
+    color: var(--on);
+    border-color: var(--c);
+  }
 </style>
 
 <section class="ip">
-  <div class="ip-top">
-    <span class="ip-spacer"></span>
-    <a href="{% url 'ingenieria_proyectos:panel' %}" class="btn-ghost">← Volver al panel principal</a>
-  </div>
+  
+  <nav class="dmenu" aria-label="Secciones de Ingeniería de Proyectos">
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:panel' %}" {% if not seccion_activa or seccion_activa == 'panel' %}aria-current="page"{% endif %}>Mapa y rutas alternas</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_mtto' %}" {% if seccion_activa == 'mantenimiento' %}aria-current="page"{% endif %}>Reporte de mantenimiento</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_rh' %}" {% if seccion_activa == 'rh' %}aria-current="page"{% endif %}>Reporte de RH</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_trafico' %}" {% if seccion_activa == 'trafico' %}aria-current="page"{% endif %}>Reporte de tráfico</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_seguimiento' %}" {% if seccion_activa == 'seguimiento' %}aria-current="page"{% endif %}>Seguimiento e historial</a>
+  </nav>
 
   <div class="panel">
     <h2>Reporte de tráfico</h2>
