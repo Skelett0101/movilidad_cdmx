@@ -1,5 +1,1803 @@
 {% extends 'core/panel.html' %}
+{% load static %}
 
 {% block contenido_depto %}
-  <p>Aquí va la pantalla de Tráfico y control. Edita este archivo.</p>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.css">
+<link rel="stylesheet" href="{% static 'trafico_control/trafico.css' %}">
+<style>
+  /* Oculta el banner/panel verde de alerta o mensajes de incidencia activa */
+  .alert,
+  .alert-success,
+  .alert-info,
+  .alert-warning,
+  .alert-danger,
+  [class*="alert-"],
+  .messages,
+  .mensajes,
+  .alerta-incidencia,
+  .banner-incidencia {
+    display: none !important;
+  }
+
+  /* Evita que la leyenda flotante o controles del mapa pasen por encima del header fijo al hacer scroll */
+  .mapa-stage {
+    position: relative;
+    overflow: hidden;
+    z-index: 1;
+  }
+  .leyenda-flotante {
+    z-index: 450 !important;
+    max-height: calc(100% - 24px);
+  }
+  .leaflet-top,
+  .leaflet-bottom {
+    z-index: 440 !important;
+  }
+
+  /* Permite que los menús desplegables de los combobox salgan limpios sin recortarse */
+  .side-panel,
+  .side-body,
+  .mini-form {
+    overflow: visible !important;
+  }
+
+  /* Etiqueta de estación sobre el marcador de simulación */
+  .veh-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .veh-tag {
+    margin-top: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.92);
+    color: #f8fafc;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+
+  /* Combobox con indicador de color de línea */
+  .combo-wrap { position: relative; }
+  .combo-field { position: relative; display: flex; align-items: center; }
+  .combo-swatch {
+    position: absolute;
+    left: 10px;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: #64748b;
+    border: 1.5px solid rgba(255, 255, 255, 0.35);
+    pointer-events: none;
+  }
+  .combo-input { padding-left: 28px !important; }
+  .combo-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 900;
+    max-height: 240px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    border-radius: 8px;
+    background: #141820;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  }
+  .combo-menu.oculto { display: none; }
+  .combo-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    color: #e2e8f0;
+  }
+  .combo-item:hover,
+  .combo-item.activa { background: rgba(148, 163, 184, 0.18); }
+  .combo-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    flex: 0 0 9px;
+  }
+  .combo-est {
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .combo-meta {
+    margin-left: auto;
+    font-size: 0.74rem;
+    color: #94a3b8;
+    white-space: nowrap;
+  }
+
+  /* Controles intuitivos y uniformes de simulación */
+  .sim-live-top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sim-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+  .sim-ctrl-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--line, #cbd5e1);
+    background: var(--panel, #ffffff);
+    color: var(--ink, #0f172a);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .sim-ctrl-btn:hover {
+    background: rgba(100, 116, 139, 0.12);
+    border-color: var(--edge, #475569);
+  }
+  .sim-ctrl-btn.danger {
+    border-color: rgba(220, 38, 38, 0.45);
+    color: #dc2626;
+  }
+  .sim-ctrl-btn.danger:hover {
+    background: rgba(220, 38, 38, 0.12);
+  }
+  .sim-speed-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line, #cbd5e1);
+    background: var(--panel, #ffffff);
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .sim-speed-wrap select.sim-speed {
+    width: auto !important;
+    min-width: 72px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .sim-events {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+    margin-bottom: 10px;
+  }
+  .sim-ev-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--line, #cbd5e1);
+    background: var(--panel, #ffffff);
+    color: var(--ink, #0f172a);
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .sim-ev-btn:hover {
+    background: rgba(100, 116, 139, 0.12);
+    border-color: var(--edge, #475569);
+  }
+
+  /* Selector de modo de cierre (Tramo vs Estación) */
+  .cierre-modo-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .cierre-modo-btn {
+    padding: 6px 8px;
+    border-radius: 7px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--line, #cbd5e1);
+    background: var(--panel, #ffffff);
+    color: var(--ink, #0f172a);
+  }
+  .cierre-modo-btn.activo {
+    background: var(--c, #0059A6);
+    color: var(--on, #ffffff);
+    border-color: var(--c, #0059A6);
+  }
+  .cierre-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .cierre-nota {
+    font-size: 0.75rem;
+    margin-top: 4px;
+    margin-bottom: 4px;
+  }
+
+  /* Oculta los paneles heredados de core/panel.html (Enviar notificación y Bandeja inferior) */
+  .grid > .panel,
+  .grid > div > .panel {
+    display: none !important;
+  }
+
+  .agent-log {
+    max-height: 210px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .steps-list {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
+  }
+</style>
+
+<div class="trafico-app" id="traficoApp" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <!-- Selector de módulos del departamento (sin botón "Ver todo") -->
+  <div class="modulo-switcher" role="tablist" aria-label="Módulos de Tráfico y control">
+    <button type="button" class="mod-btn activo" data-vista="trafico">Tráfico y Mapa</button>
+    <button type="button" class="mod-btn" data-vista="tarjetas">Tarjetas</button>
+    <button type="button" class="mod-btn" data-vista="notificaciones">Notificaciones{% if sin_leer %} ({{ sin_leer }}){% endif %}</button>
+  </div>
+
+  <!-- MÓDULO 1: MAPA, SIMULADOR Y CATÁLOGO -->
+  <section class="submodulo" id="sec-trafico" data-modulo="trafico" aria-label="Mapa y tráfico">
+    <!-- KPIs superiores (sin el contador de tarjetas) -->
+    <div class="kpis-top">
+      <div class="kpi-box">
+        <strong id="kpiOperativos">{{ tramos_operativos }}/{{ todos_tramos|length }}</strong>
+        <span>líneas operativas</span>
+      </div>
+      <div class="kpi-box">
+        <strong>{{ total_estaciones }}</strong>
+        <span>estaciones</span>
+      </div>
+      <div class="kpi-box">
+        <strong id="kpiIncidencias">{{ incidencias|length }}</strong>
+        <span>incidencias activas</span>
+      </div>
+    </div>
+
+    <div class="sim-layout">
+      <!-- Columna izquierda: Mapa + Leyenda -->
+      <div class="mapa-panel">
+        <div class="mapa-toolbar">
+          <h2>Mapa de la red</h2>
+          <div class="filtros-medio" id="filtrosMedio">
+            <button type="button" class="f-btn activo" data-medio="ALL">
+              <span class="dot" style="background:#0059A6"></span>Todos ({{ todos_tramos|length }})
+            </button>
+            {% for s in sistemas %}
+              <button type="button" class="f-btn" data-medio="{{ s.code }}">
+                <span class="dot" style="background:{{ s.color }}"></span>{{ s.label }} ({{ s.n }})
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="mapa-stage">
+          <div id="mapa-trafico" class="mapa-lienzo"></div>
+
+          <!-- Leyenda flotante de líneas y rutas -->
+          <aside class="leyenda-flotante" id="leyendaPanel">
+            <button type="button" class="leyenda-toggle" id="leyendaToggle">
+              <span>Líneas y rutas</span>
+              <span id="leyendaFlecha">▾</span>
+            </button>
+            <div class="leyenda-cuerpo" id="leyendaCuerpo"></div>
+          </aside>
+        </div>
+
+        <div class="mapa-footer" id="mapaPieInfo">
+          Toca una línea de la leyenda para enfocarla, o una estación del mapa para usarla como origen o destino.
+        </div>
+      </div>
+
+      <!-- Columna derecha: Pestañas Ruta / Incidencias (sin Tarjetas aquí) -->
+      <aside class="side-panel">
+        <div class="side-tabs" role="tablist">
+          <button type="button" class="side-tab activa" data-side="ruta">Ruta</button>
+          <button type="button" class="side-tab" data-side="incidencias">Incidencias (<span id="tabIncCount">{{ incidencias|length }}</span>)</button>
+        </div>
+
+        <!-- Tab RUTA -->
+        <div class="side-body" data-side-panel="ruta">
+          <div class="combo-wrap">
+            <label class="side-label" for="inputOrigen">ORIGEN</label>
+            <div class="combo-field">
+              <span class="combo-swatch" id="swatchOrigen" aria-hidden="true"></span>
+              <input type="text" id="inputOrigen" class="side-input combo-input" autocomplete="off" placeholder="Busca una estación...">
+            </div>
+            <ul class="combo-menu oculto" id="menuOrigen" role="listbox"></ul>
+          </div>
+
+          <div class="side-row-right">
+            <button type="button" class="btn-mini" id="btnInvertir">⇅ Invertir</button>
+          </div>
+
+          <div class="combo-wrap">
+            <label class="side-label" for="inputDestino">DESTINO</label>
+            <div class="combo-field">
+              <span class="combo-swatch" id="swatchDestino" aria-hidden="true"></span>
+              <input type="text" id="inputDestino" class="side-input combo-input" autocomplete="off" placeholder="Busca una estación...">
+            </div>
+            <ul class="combo-menu oculto" id="menuDestino" role="listbox"></ul>
+          </div>
+
+          <button type="button" class="btn-primario" id="btnCalcularRuta">Calcular y simular ruta</button>
+          <div class="err-box oculto" id="errRuta"></div>
+
+          <!-- Panel de simulación en vivo -->
+          <div class="sim-live-box oculto" id="simLiveBox">
+            <div class="sim-live-top">
+              <div>
+                <strong id="s-min">0 min</strong>
+                <div class="muted-sm" id="s-meta"></div>
+              </div>
+              <div class="sim-controls">
+                <button type="button" class="sim-ctrl-btn" id="b-play" title="Pausar o reanudar simulación">⏸ Pausar</button>
+                <button type="button" class="sim-ctrl-btn" id="b-restart" title="Reiniciar simulación">↺ Reiniciar</button>
+                <label class="sim-speed-wrap" for="b-speed">
+                  <span>Velocidad</span>
+                  <select id="b-speed" class="sim-speed" title="Velocidad de simulación">
+                    <option value="1">1×</option>
+                    <option value="3" selected>3×</option>
+                    <option value="6">6×</option>
+                    <option value="12">12×</option>
+                  </select>
+                </label>
+                <button type="button" class="sim-ctrl-btn danger" id="b-cancel" title="Cancelar simulación">✕ Cancelar</button>
+              </div>
+            </div>
+
+            <div class="prog-wrap"><div class="prog-bar" id="s-prog"></div></div>
+            <div class="sim-now" id="s-now"></div>
+
+            <div class="sim-events">
+              <button type="button" class="sim-ev-btn" id="ev-st">Cerrar próxima estación</button>
+              <button type="button" class="sim-ev-btn" id="ev-ln">Bloquear línea actual</button>
+              <button type="button" class="sim-ev-btn" id="ev-agente">Incidencia aleatoria</button>
+              <button type="button" class="sim-ev-btn" id="ev-reset">Reabrir todo</button>
+            </div>
+
+            <ul class="steps-list" id="steps"></ul>
+          </div>
+
+          <!-- Bitácora del agente -->
+          <div class="agente-box">
+            <div class="agente-head">
+              <strong>Agente de ruteo</strong>
+              <span class="badge" id="agent-status">Monitoreando</span>
+            </div>
+            <ul class="agent-log" id="agent-log"></ul>
+          </div>
+
+          <!-- Cerrar / abrir SOLO una estación o tramo / línea completa -->
+          <div class="bloque-cierre">
+            <div class="bloque-cierre-head">
+              <span>⇄ Cerrar / abrir estación o tramo</span>
+              <span class="cerradas-badge" id="badgeCerradas">0 cerradas</span>
+            </div>
+
+            <div class="cierre-modo-row" role="group" aria-label="Tipo de cierre">
+              <button type="button" class="cierre-modo-btn activo" id="modoCierreTramo" data-modo="tramo">Tramo / línea</button>
+              <button type="button" class="cierre-modo-btn" id="modoCierreEstacion" data-modo="estacion">Solo estación</button>
+            </div>
+
+            <div class="cierre-stack">
+              <select id="selectLineaToggle" class="side-select">
+                {% for t in todos_tramos %}
+                  <option value="{{ t.id }}">{{ t.medio_label }} — {{ t.linea_o_ruta }} ({{ t.estado_label }})</option>
+                {% endfor %}
+              </select>
+
+              <select id="selectEstacionToggle" class="side-select oculto" aria-label="Seleccionar estación">
+              </select>
+            </div>
+
+            <button type="button" class="btn-peligro" id="btnToggleLinea">Cerrar línea</button>
+            <div class="muted-sm cierre-nota" id="infoCierreSeleccion"></div>
+            <button type="button" class="btn-secundario" id="btnRestablecerTodo">Restablecer todas las líneas</button>
+          </div>
+        </div>
+
+        <!-- Tab INCIDENCIAS -->
+        <div class="side-body oculto" data-side-panel="incidencias">
+          <form method="post" class="mini-form" id="formRegistrarIncidencia">{% csrf_token %}
+            <input type="hidden" name="accion" value="crear_incidencia">
+            <input type="hidden" name="sistema_actual" value="{{ sistema_sel }}">
+            <input type="hidden" name="alcance_incidente" id="incAlcanceInput" value="tramo">
+            <input type="hidden" name="tramo_id" id="incTramoIdInput" value="{% if todos_tramos %}{{ todos_tramos.0.id }}{% endif %}">
+            <input type="hidden" name="estacion_id" id="incEstacionIdInput" value="">
+            <input type="hidden" name="estacion_nombre" id="incEstacionNombreInput" value="">
+            <input type="hidden" name="tipo" id="incTipoInput" value="ACCIDENTE_FALLECIDOS">
+            <input type="hidden" name="notificar_depto" id="incNotificarInput" value="">
+
+            <div class="combo-wrap">
+              <label class="side-label" for="incAlcanceCombo">ALCANCE DEL INCIDENTE</label>
+              <div class="combo-field">
+                <span class="combo-swatch" id="swatchIncAlcance" aria-hidden="true"></span>
+                <input type="text" id="incAlcanceCombo" class="side-input combo-input" autocomplete="off" placeholder="Selecciona el alcance...">
+              </div>
+              <ul class="combo-menu oculto" id="menuIncAlcance" role="listbox"></ul>
+            </div>
+
+            <div class="combo-wrap">
+              <label class="side-label" for="incTramoCombo">TRAMO</label>
+              <div class="combo-field">
+                <span class="combo-swatch" id="swatchIncTramo" aria-hidden="true"></span>
+                <input type="text" id="incTramoCombo" class="side-input combo-input" autocomplete="off" placeholder="Busca un tramo o línea...">
+              </div>
+              <ul class="combo-menu oculto" id="menuIncTramo" role="listbox"></ul>
+            </div>
+
+            <div class="combo-wrap oculto" id="incEstacionWrap">
+              <label class="side-label" for="incEstacionCombo">ESTACIÓN AFECTADA</label>
+              <div class="combo-field">
+                <span class="combo-swatch" id="swatchIncEstacion" aria-hidden="true"></span>
+                <input type="text" id="incEstacionCombo" class="side-input combo-input" autocomplete="off" placeholder="Busca una estación...">
+              </div>
+              <ul class="combo-menu oculto" id="menuIncEstacion" role="listbox"></ul>
+            </div>
+
+            <div class="combo-wrap">
+              <label class="side-label" for="incTipoCombo">TIPO</label>
+              <div class="combo-field">
+                <span class="combo-swatch" id="swatchIncTipo" aria-hidden="true"></span>
+                <input type="text" id="incTipoCombo" class="side-input combo-input" autocomplete="off" placeholder="Selecciona o busca el tipo...">
+              </div>
+              <ul class="combo-menu oculto" id="menuIncTipo" role="listbox"></ul>
+            </div>
+
+            <label class="side-label" for="incDescripcionInput">DESCRIPCIÓN</label>
+            <input type="text" name="descripcion" id="incDescripcionInput" class="side-input" placeholder="Ej. Manifestación o falla">
+
+            <div class="combo-wrap">
+              <label class="side-label" for="incNotificarCombo">NOTIFICAR A OTRO ÁREA</label>
+              <div class="combo-field">
+                <span class="combo-swatch" id="swatchIncNotificar" aria-hidden="true"></span>
+                <input type="text" id="incNotificarCombo" class="side-input combo-input" autocomplete="off" placeholder="Selecciona un área...">
+              </div>
+              <ul class="combo-menu oculto" id="menuIncNotificar" role="listbox"></ul>
+            </div>
+
+            <button type="submit" class="btn-primario">Registrar incidencia</button>
+          </form>
+
+          <div class="lista-inc" id="listaIncidenciasSide">
+            {% for inc in incidencias %}
+              <div class="inc-card">
+                <strong>{{ inc.tramo_texto }}</strong>
+                <div>{{ inc.descripcion }}</div>
+                <small>{{ inc.ruta_alterna }}</small>
+                <form method="post">{% csrf_token %}
+                  <input type="hidden" name="accion" value="restablecer_tramo">
+                  <input type="hidden" name="sistema_actual" value="{{ sistema_sel }}">
+                  <input type="hidden" name="tramo_id" value="{{ inc.tramo_id }}">
+                  <button type="submit" class="btn-mini">Restablecer</button>
+                </form>
+              </div>
+            {% empty %}
+              <p class="muted-sm">No hay incidencias activas.</p>
+            {% endfor %}
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Catálogo completo de líneas y rutas debajo -->
+    <div class="catalogo-card">
+      <div class="catalogo-head">
+        <h2>Catálogo de líneas y rutas</h2>
+        <input type="search" id="filtroCatalogo" class="catalogo-buscar" placeholder="Filtrar por nombre, estación o sistema...">
+      </div>
+
+      <div class="tabla-wrap">
+        <table class="cat-table" id="tablaCatalogo">
+          <thead>
+            <tr>
+              <th>LÍNEA / RUTA</th>
+              <th>SISTEMA</th>
+              <th>DIRECCIÓN</th>
+              <th>ESTACIONES</th>
+              <th>HORARIO</th>
+              <th>ESTADO</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in todos_tramos %}
+              <tr class="cat-row" data-medio="{{ t.medio }}" data-texto="{{ t.linea_o_ruta|lower }} {{ t.medio_label|lower }} {{ t.direccion|lower }} {{ t.estacion_o_tramo|lower }}">
+                <td>
+                  <div class="linea-cell">
+                    <span class="swatch" style="background:{{ t.color }}"></span>
+                    <div>
+                      <strong>{{ t.linea_o_ruta }}</strong>
+                      <details class="cat-details">
+                        <summary>Ver estaciones</summary>
+                        <div class="est-chips">
+                          {% for p in t.paradas %}
+                            <span class="est-chip">{{ p.2 }}. {{ p.1 }}</span>
+                          {% endfor %}
+                        </div>
+                      </details>
+                    </div>
+                  </div>
+                </td>
+                <td>{{ t.medio_label }}</td>
+                <td>
+                  <div>{{ t.direccion }}</div>
+                  <small class="muted-sm">{{ t.estacion_o_tramo }}</small>
+                </td>
+                <td>{{ t.paradas|length }}</td>
+                <td>{{ t.horario }}</td>
+                <td><span class="pill-estado pill-{{ t.estado|lower }}">{{ t.estado_label }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- MÓDULO 2: TARJETAS -->
+  <section class="submodulo oculto" id="sec-tarjetas" data-modulo="tarjetas" aria-label="Tarjetas">
+    <h2>Gestión de tarjetas de movilidad</h2>
+    <div class="tarjetas-grid">
+      {% for tj in tarjetas %}
+        <div class="tarjeta-box">
+          <div class="tarjeta-top">
+            <strong>{{ tj.folio }}</strong>
+            <span class="pill-estado pill-{{ tj.estado|lower }}">{{ tj.estado }}</span>
+          </div>
+          <div class="tarjeta-saldo">${{ tj.saldo_fmt }}</div>
+          <small class="muted-sm">Inactividad: {{ tj.dias_inactividad }} días (caduca &gt; 300 días)</small>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="forms-2col">
+      <form method="post" class="card-form">{% csrf_token %}
+        <h3>Recargar tarjeta activa</h3>
+        <input type="hidden" name="accion" value="recargar_tarjeta">
+        <input type="hidden" name="sistema_actual" value="{{ sistema_sel }}">
+        <label class="side-label">TARJETA</label>
+        <select name="tarjeta_id" class="side-select" required>
+          {% for tj in tarjetas %}
+            <option value="{{ tj.id }}">{{ tj.folio }} (${{ tj.saldo_fmt }} · {{ tj.estado }})</option>
+          {% endfor %}
+        </select>
+        <label class="side-label">CANAL</label>
+        <select name="canal" class="side-select">
+          <option value="APP_DIGITAL">App Digital</option>
+          <option value="TAQUILLA">Taquilla</option>
+          <option value="TERMINAL_AUTOSERVICIO">Terminal Autoservicio</option>
+        </select>
+        <label class="side-label">MONTO ($ MXN)</label>
+        <input type="number" step="0.01" min="0.01" name="monto" class="side-input" required placeholder="50.00">
+        <button type="submit" class="btn-primario">Recargar saldo</button>
+      </form>
+
+      <form method="post" class="card-form">{% csrf_token %}
+        <h3>Transferir saldo desde tarjeta caducada</h3>
+        <input type="hidden" name="accion" value="transferir_saldo">
+        <input type="hidden" name="sistema_actual" value="{{ sistema_sel }}">
+        <label class="side-label">TARJETA ORIGEN (CADUCADA &gt; 300 DÍAS)</label>
+        <select name="origen_id" class="side-select" required>
+          {% for tj in tarjetas %}
+            <option value="{{ tj.id }}">{{ tj.folio }} (${{ tj.saldo_fmt }} · {{ tj.estado }})</option>
+          {% endfor %}
+        </select>
+        <label class="side-label">TARJETA DESTINO (ACTIVA)</label>
+        <select name="destino_id" class="side-select" required>
+          {% for tj in tarjetas %}
+            <option value="{{ tj.id }}">{{ tj.folio }} (${{ tj.saldo_fmt }} · {{ tj.estado }})</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn-primario">Transferir saldo</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- MÓDULO 3: NOTIFICACIONES -->
+  <section class="submodulo oculto" id="sec-notificaciones" data-modulo="notificaciones" aria-label="Notificaciones">
+    <h2>Notificaciones</h2>
+    <p class="muted-sm">
+      Notificaciones sin leer: <strong id="notifSinLeerCount">{{ sin_leer }}</strong>.
+    </p>
+  </section>
+</div>
+
+{{ datos|json_script:"datos-red" }}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.js"></script>
+<script>
+(() => {
+"use strict";
+
+const API = {
+  ruta: "{% url 'trafico_control:api_ruta_optima' %}",
+  toggle: "{% url 'trafico_control:api_toggle_tramo' %}",
+  reset: "{% url 'trafico_control:api_restablecer_todo' %}",
+  yolo: "{% url 'trafico_control:api_yolo_alerta' %}"
+};
+
+function getCookie(name) {
+  const v = document.cookie.match("(^|;)\\s*" + name + "\\s*=\\s*([^;]+)");
+  return v ? v.pop() : "";
+}
+
+const D = JSON.parse(document.getElementById("datos-red").textContent);
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const ICON = {METRO:"🚇", MB:"🚌", CBB:"🚠", TL:"🚈", RTP:"🚍", ECOBICI:"🚲", WALK:"🚶"};
+
+const tramos = new Map(), est = new Map();
+(D.tramos || []).forEach(t => {
+  t.linea = t.linea || t.linea_o_ruta || "";
+  t.corredor = t.corredor || t.estacion_o_tramo || "";
+  t.cerrada = t.estado !== "OPERATIVA";
+  t.paradas = (t.paradas || []).map(p => {
+    const o = {id:p[0], nombre:p[1], orden:p[2], lat:Number(p[3]), lon:Number(p[4]), tramo:t, norm:norm(p[1])};
+    est.set(o.id, o);
+    return o;
+  });
+  tramos.set(t.id, t);
+});
+const cerradasSim = new Set();
+const corto = t => (t.linea || "").replace(/\s*\(.*$/, "");
+
+// Switcher de módulos de departamento
+const botonesModulo = Array.from(document.querySelectorAll(".mod-btn"));
+const seccionesModulo = Array.from(document.querySelectorAll(".submodulo[data-modulo]"));
+const gridEl = document.querySelector(".grid");
+
+// Ocultar siempre los paneles heredados de core/panel.html ("Enviar notificación" y "Bandeja")
+document.querySelectorAll(".grid .panel").forEach((p) => p.remove());
+
+function activarModulo(vista) {
+  botonesModulo.forEach((b) => b.classList.toggle("activo", b.dataset.vista === vista));
+  seccionesModulo.forEach((sec) => {
+    sec.classList.toggle("oculto", sec.dataset.modulo !== vista);
+  });
+  if (gridEl) gridEl.classList.add("grid-full");
+  if (map && vista === "trafico") {
+    setTimeout(() => map.invalidateSize(), 150);
+  }
+}
+botonesModulo.forEach((btn) => btn.addEventListener("click", () => activarModulo(btn.dataset.vista)));
+
+// Pestañas laterales
+const sideTabs = Array.from(document.querySelectorAll(".side-tab"));
+const sidePanels = Array.from(document.querySelectorAll("[data-side-panel]"));
+sideTabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const target = tab.dataset.side;
+    sideTabs.forEach((t) => t.classList.toggle("activa", t.dataset.side === target));
+    sidePanels.forEach((p) => p.classList.toggle("oculto", p.dataset.sidePanel !== target));
+  });
+});
+
+// Mapa + MiniMap
+const map = L.map("mapa-trafico").setView([19.4326, -99.1332], 11);
+["lineas","ruta","estaciones","vehiculo"].forEach((n,i) => {
+  map.createPane(n);
+  map.getPane(n).style.zIndex = 410 + i*30;
+});
+map.getPane("vehiculo").style.zIndex = 490;
+
+const baseUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+const baseLayer = L.tileLayer(baseUrl, { maxZoom: 19, attribution: "Tiles © Esri" });
+let tileErrs = 0;
+baseLayer.on("tileerror", () => {
+  tileErrs += 1;
+  if (tileErrs >= 3) $("#mapa-trafico")?.classList.add("mapa-sin-tiles");
+});
+baseLayer.addTo(map);
+
+if (typeof L.Control.MiniMap === "function") {
+  const miniLayer = L.tileLayer(baseUrl, { maxZoom: 16 });
+  new L.Control.MiniMap(miniLayer, {
+    position: "bottomleft",
+    width: 145,
+    height: 115,
+    zoomLevelOffset: -4,
+    toggleDisplay: true,
+    minimized: false
+  }).addTo(map);
+}
+
+const grupos = {};
+(D.sistemas || []).forEach(s => { grupos[s.code] = L.layerGroup().addTo(map); });
+const radioBase = {METRO:5, MB:4, CBB:5, TL:5, RTP:3.5, ECOBICI:4};
+
+function estiloLinea(t) {
+  if (t.cerrada) return {color:"#94a3b8", dashArray:"4 8"};
+  return {color:t.color, dashArray: t.medio === "RTP" ? "10 7" : null};
+}
+
+tramos.forEach(t => {
+  t.capas = {markers:[]};
+  const g = grupos[t.medio] || L.layerGroup().addTo(map);
+  if (t.medio !== "ECOBICI" && t.paradas.length >= 2) {
+    const pts = t.paradas.map(p => [p.lat, p.lon]);
+    t.capas.casing = L.polyline(pts, {pane:"lineas", color:"#fff", weight:t.medio==="RTP"?5:8, opacity:.9}).addTo(g);
+    t.capas.linea = L.polyline(pts, {pane:"lineas", weight:t.medio==="RTP"?3:5, opacity:.95, lineCap:"round", ...estiloLinea(t)}).addTo(g);
+    t.capas.linea.on("click", () => enfocar(t.id));
+    t.capas.linea.bindTooltip(`<b>${esc(t.linea)}</b><br>${esc(t.medio_label)} · ${esc(t.direccion)}`, {sticky:true});
+  }
+  t.paradas.forEach(p => {
+    const m = L.circleMarker([p.lat, p.lon], {
+      pane:"estaciones", radius:radioBase[t.medio] || 4, weight:2, color:t.color, fillColor:"#fff", fillOpacity:1
+    }).addTo(g);
+    m.bindTooltip(esc(p.nombre), {direction:"top", offset:[0,-4]});
+    m.on("click", () => abrirPopup(p, m));
+    p.marker = m;
+    t.capas.markers.push(m);
+  });
+});
+
+function pintarEstacion(p) {
+  const cerrada = p.tramo.cerrada || cerradasSim.has(p.id);
+  p.marker.setStyle({color: cerrada ? "#dc2626" : p.tramo.color, fillColor: cerrada ? "#fecaca" : "#fff"});
+}
+
+function aplicarEstadoTramo(t) {
+  if (t.capas?.linea) t.capas.linea.setStyle(estiloLinea(t));
+  (t.paradas || []).forEach(pintarEstacion);
+  renderLeyenda();
+  actualizarKpis();
+  actualizarUIEstadoLineas();
+}
+
+function ajustarZoom() {
+  const z = map.getZoom();
+  $("#mapa-trafico")?.classList.toggle("zoom-labels", z >= 15);
+  const f = z <= 11 ? .65 : z <= 13 ? .9 : z <= 15 ? 1.15 : 1.5;
+  tramos.forEach(t => (t.capas?.markers || []).forEach(m => m.setRadius((radioBase[t.medio] || 4) * f)));
+}
+map.on("zoomend", ajustarZoom);
+ajustarZoom();
+
+function actualizarKpis() {
+  let op = 0, cer = 0;
+  tramos.forEach(t => { if (t.estado === "OPERATIVA") op += 1; else cer += 1; });
+  const kpiOp = $("#kpiOperativos");
+  if (kpiOp) kpiOp.textContent = `${op}/${tramos.size}`;
+  const badgeCer = $("#badgeCerradas");
+  if (badgeCer) badgeCer.textContent = `${cer + cerradasSim.size} cerradas`;
+}
+
+function abrirPopup(p, m) {
+  const t = p.tramo, cerr = cerradasSim.has(p.id);
+  const html = `<div class="pop"><h4>${esc(p.nombre)}</h4>
+    <div class="sub"><span class="dotc" style="background:${t.color}"></span>${esc(t.medio_label)} · ${esc(t.linea)}<br>Estación ${p.orden} de ${t.paradas.length} · ${esc(t.horario || "")}</div>
+    <div class="row">
+      <button type="button" class="pbtn a" data-act="o" data-id="${p.id}">Origen aquí</button>
+      <button type="button" class="pbtn b" data-act="d" data-id="${p.id}">Destino aquí</button>
+      <button type="button" class="pbtn x" data-act="c" data-id="${p.id}">${cerr?"Reabrir":"Cerrar"} estación</button>
+    </div></div>`;
+  L.popup({offset:[0,-4]}).setLatLng(m.getLatLng()).setContent(html).openOn(map);
+  const pie = $("#mapaPieInfo");
+  if (pie) pie.innerHTML = `<b>${esc(p.nombre)}</b> — ${esc(t.medio_label)} ${esc(t.linea)} · ${esc(t.direccion)}`;
+}
+map.on("popupopen", e => {
+  e.popup.getElement().querySelectorAll("[data-act]").forEach(b => {
+    b.onclick = () => {
+      const p = est.get(+b.dataset.id);
+      if (!p) return;
+      if (b.dataset.act === "o") elegir("o", p);
+      else if (b.dataset.act === "d") elegir("d", p);
+      else alternarEstacion(p);
+      map.closePopup();
+    };
+  });
+});
+
+// Sistemas y leyenda
+let sistemaVisible = D.sistema_inicial || "ALL", enfocado = null, sim = null;
+function aplicarSistema(code) {
+  sistemaVisible = code;
+  document.querySelectorAll("#filtrosMedio .f-btn").forEach(b => b.classList.toggle("activo", b.dataset.medio === code));
+  Object.entries(grupos).forEach(([c, grp]) => {
+    const on = code === "ALL" || code === c;
+    if (on && !map.hasLayer(grp)) grp.addTo(map);
+    if (!on && map.hasLayer(grp)) map.removeLayer(grp);
+  });
+  renderLeyenda();
+  const pts = [];
+  tramos.forEach(t => { if (code === "ALL" || t.medio === code) t.paradas.forEach(p => pts.push([p.lat, p.lon])); });
+  if (pts.length && !sim) map.fitBounds(pts, {padding:[25,25]});
+}
+$("#filtrosMedio")?.addEventListener("click", e => {
+  const b = e.target.closest(".f-btn");
+  if (!b) return;
+  enfocado = null;
+  reponer();
+  aplicarSistema(b.dataset.medio || "ALL");
+});
+
+function reponer() {
+  tramos.forEach(t => {
+    if (t.capas?.linea) { t.capas.linea.setStyle({opacity:.95}); t.capas.casing?.setStyle({opacity:.9}); }
+    (t.capas?.markers || []).forEach(m => m.setStyle({opacity:1, fillOpacity:1}));
+  });
+}
+function enfocar(id) {
+  if (enfocado === id) { enfocado = null; reponer(); renderLeyenda(); return; }
+  enfocado = id;
+  reponer();
+  tramos.forEach(t => {
+    if (t.id === id) return;
+    if (t.capas?.linea) { t.capas.linea.setStyle({opacity:.12}); t.capas.casing?.setStyle({opacity:.08}); }
+    (t.capas?.markers || []).forEach(m => m.setStyle({opacity:.15, fillOpacity:.15}));
+  });
+  const t = tramos.get(id);
+  if (!t) return;
+  if (grupos[t.medio] && !map.hasLayer(grupos[t.medio])) aplicarSistema("ALL");
+  if (t.paradas.length) map.fitBounds(t.paradas.map(p => [p.lat, p.lon]), {padding:[45,45]});
+  const pie = $("#mapaPieInfo");
+  if (pie) pie.innerHTML = `<b>${esc(t.medio_label)} · ${esc(t.linea)}</b> — ${esc(t.direccion)} · ${t.paradas.length} estaciones · ${esc(t.horario || "")}`;
+  renderLeyenda();
+}
+
+function renderLeyenda() {
+  const cuerpo = $("#leyendaCuerpo");
+  if (!cuerpo) return;
+  let h = "", ult = "";
+  tramos.forEach(t => {
+    if (sistemaVisible !== "ALL" && t.medio !== sistemaVisible) return;
+    if (t.medio !== ult) { ult = t.medio; h += `<div class="leyenda-grupo">${esc(t.medio_label.toUpperCase())}</div>`; }
+    h += `<button type="button" class="leyenda-item ${t.cerrada?"cerrada":""} ${enfocado===t.id?"sel":""}" data-id="${t.id}">
+      <span class="ley-line" style="background:${t.cerrada?"#94a3b8":t.color}"></span><span class="ley-nom">${esc(t.linea)}</span><span class="ley-cnt">${t.paradas.length}</span></button>`;
+  });
+  cuerpo.innerHTML = h;
+}
+$("#leyendaCuerpo")?.addEventListener("click", e => { const i = e.target.closest(".leyenda-item"); if (i) enfocar(+i.dataset.id); });
+$("#leyendaToggle")?.addEventListener("click", () => {
+  const cerrado = $("#leyendaCuerpo")?.classList.toggle("oculto");
+  if ($("#leyendaFlecha")) $("#leyendaFlecha").textContent = cerrado ? "▸" : "▾";
+});
+
+// Combobox genérico reutilizable con el mismo diseño que Origen / Destino
+function cerrarTodosMenusCombo(exceptMenuId = null) {
+  document.querySelectorAll(".combo-menu").forEach(m => {
+    if (m.id !== exceptMenuId) m.classList.add("oculto");
+  });
+}
+
+function montarComboOpciones({
+  inputId,
+  menuId,
+  swatchId,
+  getItems,
+  onSelect
+}) {
+  const inp = $(inputId);
+  const menu = $(menuId);
+  const sw = swatchId ? $(swatchId) : null;
+  if (!inp || !menu) return null;
+
+  let items = [];
+  let resultados = [];
+  let idxAct = -1;
+  let seleccionado = null;
+  let textoFiltroActivo = "";
+
+  const setSwatch = (color) => {
+    if (sw) sw.style.background = color || "#64748b";
+  };
+
+  const filtrar = (texto) => {
+    const q = norm((texto || "").trim());
+    if (!q) return items;
+    const inicio = [], contiene = [];
+    for (const it of items) {
+      const nLabel = norm(it.label);
+      const nInput = norm(it.inputText || "");
+      const nMeta = norm(it.meta || "");
+      if (nLabel.startsWith(q) || nInput.startsWith(q)) inicio.push(it);
+      else if (nLabel.includes(q) || nInput.includes(q) || nMeta.includes(q)) contiene.push(it);
+    }
+    return [...inicio, ...contiene];
+  };
+
+  const pintarMenu = () => {
+    cerrarTodosMenusCombo(menu.id);
+    if (!resultados.length) {
+      menu.innerHTML = `<li class="combo-item"><span class="combo-meta">Sin coincidencias</span></li>`;
+      menu.classList.remove("oculto");
+      return;
+    }
+    menu.innerHTML = resultados.map((it, idx) => `
+      <li class="combo-item ${idx === idxAct ? "activa" : ""}" role="option" data-idx="${idx}">
+        <span class="combo-dot" style="background:${esc(it.color || "#64748b")}"></span>
+        <span class="combo-est">${esc(it.label)}</span>
+        ${it.meta ? `<span class="combo-meta">${esc(it.meta)}</span>` : ""}
+      </li>
+    `).join("");
+    menu.classList.remove("oculto");
+  };
+
+  const aplicarItem = (it, silent = false) => {
+    if (!it) return;
+    seleccionado = it;
+    textoFiltroActivo = "";
+    inp.value = it.inputText != null ? it.inputText : it.label;
+    setSwatch(it.color);
+    menu.classList.add("oculto");
+    if (!silent && typeof onSelect === "function") onSelect(it);
+  };
+
+  const guardarAlSalir = () => {
+    menu.classList.add("oculto");
+    items = typeof getItems === "function" ? getItems() : [];
+    const raw = (inp.value || "").trim();
+    const q = norm(raw);
+
+    if (q) {
+      const exacto = items.find(it => norm(it.label) === q || norm(it.inputText || "") === q);
+      if (exacto) {
+        aplicarItem(exacto, false);
+        return;
+      }
+      const coinc = filtrar(raw);
+      if (coinc.length === 1) {
+        aplicarItem(coinc[0], false);
+        return;
+      }
+      if (idxAct >= 0 && resultados[idxAct] && coinc.some(c => String(c.value) === String(resultados[idxAct].value))) {
+        aplicarItem(resultados[idxAct], false);
+        return;
+      }
+    }
+
+    if (seleccionado) {
+      const refrescado = items.find(it => String(it.value) === String(seleccionado.value)) || seleccionado;
+      seleccionado = refrescado;
+      textoFiltroActivo = "";
+      inp.value = refrescado.inputText != null ? refrescado.inputText : refrescado.label;
+      setSwatch(refrescado.color);
+    } else {
+      inp.value = "";
+      setSwatch(null);
+    }
+  };
+
+  const abrir = (usarFiltro = false) => {
+    items = typeof getItems === "function" ? getItems() : [];
+    resultados = usarFiltro ? filtrar(textoFiltroActivo) : items;
+    if (seleccionado) {
+      const idxSel = resultados.findIndex(it => String(it.value) === String(seleccionado.value));
+      idxAct = idxSel >= 0 ? idxSel : (resultados.length ? 0 : -1);
+    } else {
+      idxAct = resultados.length ? 0 : -1;
+    }
+    pintarMenu();
+  };
+
+  inp.addEventListener("focus", () => {
+    textoFiltroActivo = "";
+    abrir(false);
+  });
+
+  inp.addEventListener("click", () => {
+    if (menu.classList.contains("oculto")) {
+      textoFiltroActivo = "";
+      abrir(false);
+    }
+  });
+
+  inp.addEventListener("input", () => {
+    items = typeof getItems === "function" ? getItems() : [];
+    textoFiltroActivo = inp.value;
+    const q = norm(inp.value.trim());
+    const exacto = q ? items.find(it => norm(it.label) === q || norm(it.inputText || "") === q) : null;
+    if (exacto) {
+      seleccionado = exacto;
+      setSwatch(exacto.color);
+      if (typeof onSelect === "function") onSelect(exacto);
+    } else {
+      seleccionado = null;
+      setSwatch(null);
+    }
+    abrir(true);
+  });
+
+  inp.addEventListener("keydown", e => {
+    if (menu.classList.contains("oculto") && ["ArrowDown", "ArrowUp"].includes(e.key)) {
+      abrir(false);
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (resultados.length) { idxAct = (idxAct + 1) % resultados.length; pintarMenu(); }
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (resultados.length) { idxAct = (idxAct - 1 + resultados.length) % resultados.length; pintarMenu(); }
+    } else if (e.key === "Enter" && !menu.classList.contains("oculto") && resultados[idxAct]) {
+      e.preventDefault();
+      aplicarItem(resultados[idxAct]);
+    } else if (e.key === "Escape") {
+      menu.classList.add("oculto");
+      if (seleccionado) {
+        inp.value = seleccionado.inputText != null ? seleccionado.inputText : seleccionado.label;
+        setSwatch(seleccionado.color);
+      }
+    }
+  });
+
+  menu.addEventListener("pointerdown", e => {
+    const li = e.target.closest(".combo-item[data-idx]");
+    if (!li) return;
+    e.preventDefault();
+    const it = resultados[+li.dataset.idx];
+    if (it) aplicarItem(it);
+  });
+
+  inp.addEventListener("blur", () => {
+    setTimeout(() => {
+      if (!menu.classList.contains("oculto") && document.activeElement !== inp) {
+        guardarAlSalir();
+      }
+    }, 120);
+  });
+
+  document.addEventListener("pointerdown", e => {
+    const wrap = inp.closest(".combo-wrap");
+    if (wrap && !wrap.contains(e.target)) {
+      guardarAlSalir();
+    }
+  }, true);
+
+  return {
+    setByValue(val, silent = true) {
+      items = typeof getItems === "function" ? getItems() : [];
+      const found = items.find(it => String(it.value) === String(val));
+      if (found) aplicarItem(found, silent);
+    },
+    getSelected() {
+      return seleccionado;
+    },
+    clear() {
+      seleccionado = null;
+      textoFiltroActivo = "";
+      inp.value = "";
+      setSwatch(null);
+      menu.classList.add("oculto");
+    }
+  };
+}
+
+// Combobox con indicador de color + selección Origen / Destino
+const sel = {o:null, d:null}, pinLayers = {};
+const todasEstaciones = [...est.values()];
+const swOrigen = $("#swatchOrigen"), swDestino = $("#swatchDestino");
+
+function pintarSwatch(clave, color) {
+  const sw = clave === "o" ? swOrigen : swDestino;
+  if (sw) sw.style.background = color || "#64748b";
+}
+
+function resolverEstacion(val) {
+  if (!val) return null;
+  const q = norm(val.trim());
+  for (const p of est.values()) {
+    const full = norm(`${p.nombre} (${p.tramo.medio_label} · ${p.tramo.linea})`);
+    if (full === q || p.norm === q) return p;
+  }
+  for (const p of est.values()) {
+    if (p.norm.startsWith(q)) return p;
+  }
+  return null;
+}
+
+function elegir(k, p) {
+  sel[k] = p;
+  const inp = k === "o" ? $("#inputOrigen") : $("#inputDestino");
+  const menu = k === "o" ? $("#menuOrigen") : $("#menuDestino");
+  if (inp) inp.value = `${p.nombre} (${p.tramo.medio_label} · ${p.tramo.linea})`;
+  pintarSwatch(k, p.tramo.color);
+  menu?.classList.add("oculto");
+
+  if (pinLayers[k]) map.removeLayer(pinLayers[k]);
+  pinLayers[k] = L.marker([p.lat, p.lon], {
+    pane:"vehiculo",
+    icon:L.divIcon({
+      className:"", iconSize:[28,28], iconAnchor:[14,28],
+      html:`<div class="pin" style="background:${k==="o"?"#16a34a":"#dc2626"}"><b>${k==="o"?"A":"B"}</b></div>`
+    })
+  }).addTo(map);
+  if (!sim) map.panTo([p.lat, p.lon]);
+}
+
+const comboOrigen = montarComboOpciones({
+  inputId: "#inputOrigen",
+  menuId: "#menuOrigen",
+  swatchId: "#swatchOrigen",
+  getItems: () => todasEstaciones.map(p => ({
+    value: p.id,
+    label: p.nombre,
+    inputText: `${p.nombre} (${p.tramo.medio_label} · ${p.tramo.linea})`,
+    meta: `${p.tramo.medio_label} · ${corto(p.tramo)}`,
+    color: p.tramo.color || "#64748b",
+    raw: p
+  })),
+  onSelect: (it) => elegir("o", it.raw)
+});
+
+const comboDestino = montarComboOpciones({
+  inputId: "#inputDestino",
+  menuId: "#menuDestino",
+  swatchId: "#swatchDestino",
+  getItems: () => todasEstaciones.map(p => ({
+    value: p.id,
+    label: p.nombre,
+    inputText: `${p.nombre} (${p.tramo.medio_label} · ${p.tramo.linea})`,
+    meta: `${p.tramo.medio_label} · ${corto(p.tramo)}`,
+    color: p.tramo.color || "#64748b",
+    raw: p
+  })),
+  onSelect: (it) => elegir("d", it.raw)
+});
+
+$("#btnInvertir")?.addEventListener("click", () => {
+  const o = sel.o || resolverEstacion($("#inputOrigen")?.value);
+  const d = sel.d || resolverEstacion($("#inputDestino")?.value);
+  if (d) elegir("o", d);
+  if (o) elegir("d", o);
+});
+
+function alternarEstacion(p) {
+  if (!p) return;
+  if (cerradasSim.has(p.id)) cerradasSim.delete(p.id);
+  else cerradasSim.add(p.id);
+  pintarEstacion(p);
+  actualizarKpis();
+  actualizarUIEstadoLineas();
+  if (sim) recalcular(sim.ruta[sim.idxActual()].id, sim.ruta[sim.ruta.length-1].id, true);
+}
+
+// Simulación y agente de ruteo
+let capasRuta = [], vehiculo = null, raf = null, iconKey = "";
+const showErr = m => { const e = $("#errRuta"); if (!e) return; e.textContent = m || ""; e.classList.toggle("oculto", !m); };
+const agentLogEl = $("#agent-log"), agentStatusEl = $("#agent-status");
+
+function logAgente(msg, tipo="ok", estado="Monitoreando") {
+  if (!agentLogEl) return;
+  if (agentStatusEl) agentStatusEl.textContent = estado;
+  const li = document.createElement("li");
+  li.className = tipo;
+  const hora = new Date().toLocaleTimeString("es-MX", {hour:"2-digit", minute:"2-digit", second:"2-digit"});
+  li.innerHTML = `<time>${hora}</time>${esc(msg)}`;
+  agentLogEl.prepend(li);
+  while (agentLogEl.children.length > 20) agentLogEl.lastChild.remove();
+}
+
+async function pedirRuta(oId, dId, forzado) {
+  const q = new URLSearchParams({
+    origen_id: oId,
+    destino_id: dId,
+    cerradas: [...cerradasSim].join(","),
+    origen_forzado: forzado ? 1 : 0
+  });
+  try { return await (await fetch(`${API.ruta}?${q.toString()}`)).json(); }
+  catch (e) { return {ok:false, error:"No se pudo contactar al servidor."}; }
+}
+
+function vehIcon(n, etiqueta = "") {
+  return L.divIcon({
+    className: "",
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+    html: `<div class="veh-wrap">
+      <div class="veh" style="background:${n.color}">${ICON[n.medio_code] || "•"}</div>
+      ${etiqueta ? `<div class="veh-tag">${esc(etiqueta)}</div>` : ""}
+    </div>`
+  });
+}
+function limpiarRuta() {
+  capasRuta.forEach(c => map.removeLayer(c));
+  capasRuta = [];
+  if (vehiculo) { map.removeLayer(vehiculo); vehiculo = null; }
+}
+function detener() {
+  cancelAnimationFrame(raf);
+  raf = null;
+  sim = null;
+  limpiarRuta();
+  $("#simLiveBox")?.classList.add("oculto");
+}
+
+function iniciar(r, prev) {
+  limpiarRuta();
+  const speedVal = +($("#b-speed")?.value || 3);
+  sim = {ruta:r.ruta, legs:r.tramos, prev, t:0, playing:true, speed:speedVal, cum:[0], last:performance.now(), ultEst:-1, ultLeg:-1};
+  r.ruta.forEach((n,i) => { if (i) sim.cum.push(sim.cum[i-1] + n.minutos); });
+  sim.fin = sim.cum[sim.cum.length-1];
+  sim.idxActual = () => { let i = 0; while (i+1 < sim.cum.length && sim.cum[i+1] <= sim.t + 1e-6) i++; return Math.min(i, sim.ruta.length-1); };
+
+  const all = r.ruta.map(n => [n.lat, n.lon]);
+  capasRuta.push(L.polyline(all, {pane:"ruta", color:"#fff", weight:13, opacity:.95, lineCap:"round", lineJoin:"round"}).addTo(map));
+  capasRuta.push(L.polyline(all, {pane:"ruta", color:"#0f172a", weight:9, opacity:.95, lineCap:"round", lineJoin:"round"}).addTo(map));
+  for (let i = 1; i < r.ruta.length; i++) {
+    const n = r.ruta[i], seg = [[r.ruta[i-1].lat, r.ruta[i-1].lon], [n.lat, n.lon]];
+    capasRuta.push(L.polyline(seg, n.via === "transbordo"
+      ? {pane:"ruta", color:"#fff", weight:3, dashArray:"2 7", lineCap:"round"}
+      : {pane:"ruta", color:n.color, weight:5, lineCap:"round"}).addTo(map));
+  }
+  if (!prev) map.fitBounds(all, {padding:[50,50]});
+  iconKey = "";
+  vehiculo = L.marker(all[0], {pane:"vehiculo", icon:vehIcon(r.ruta[0], r.ruta[0].nombre)}).addTo(map);
+
+  $("#simLiveBox")?.classList.remove("oculto");
+  if ($("#s-min")) $("#s-min").innerHTML = `${Math.round(r.tiempo_total_min)} <small>min${prev ? ` · ya llevas ${Math.round(prev)}` : ""}</small>`;
+  if ($("#s-meta")) $("#s-meta").textContent = `${r.num_paradas-1} paradas · ${r.num_transbordos} transbordo${r.num_transbordos===1?"":"s"} · ${r.distancia_km} km`;
+  if ($("#b-play")) $("#b-play").textContent = "⏸ Pausar";
+  if ($("#steps")) {
+    $("#steps").innerHTML = r.tramos.map((g,i) => g.tipo === "viaje"
+      ? `<li class="step" data-i="${i}"><span class="rail" style="background:${g.color}"></span><div><b>${ICON[g.medio_code]||""} ${esc(g.medio)} · ${esc(g.linea)}</b><small>${esc(g.desde)} → ${esc(g.hasta)}<br>${g.estaciones} parada${g.estaciones===1?"":"s"} · ${g.minutos} min</small></div></li>`
+      : `<li class="step walk" data-i="${i}"><span class="rail"></span><div><b>🚶 Transbordo en ${esc(g.desde)}</b><small>a ${esc(g.a_medio)} · ${esc(g.a_linea)}<br>${g.metros} m a pie + espera · ${g.minutos} min</small></div></li>`).join("");
+  }
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(tick);
+}
+
+function tick(now) {
+  if (!sim) return;
+  const dt = (now - sim.last) / 1000;
+  sim.last = now;
+  if (sim.playing) sim.t = Math.min(sim.fin, sim.t + dt * sim.speed);
+  const i = sim.idxActual(), j = Math.min(i+1, sim.ruta.length-1), a = sim.ruta[i], b = sim.ruta[j];
+  const span = sim.cum[j] - sim.cum[i], f = span > 0 ? Math.min(1, (sim.t - sim.cum[i]) / span) : 1;
+  vehiculo.setLatLng([a.lat + (b.lat-a.lat)*f, a.lon + (b.lon-a.lon)*f]);
+
+  const walking = j > i && b.via === "transbordo";
+  const ref = j > i ? b : a;
+  const estEtiqueta = i === j
+    ? a.nombre
+    : walking
+      ? `Transbordo: ${b.nombre}`
+      : (f < 0.5 ? a.nombre : b.nombre);
+  const key = `${walking ? "WALK" : ref.tramo_id}|${estEtiqueta}`;
+  if (key !== iconKey) {
+    iconKey = key;
+    vehiculo.setIcon(vehIcon(walking ? { color: "#64748b", medio_code: "WALK" } : ref, estEtiqueta));
+  }
+
+  const gi = sim.legs.findIndex(g => i >= g.idx_inicio && i < g.idx_fin);
+
+  if (gi >= 0 && gi !== sim.ultLeg) {
+    sim.ultLeg = gi;
+    const g = sim.legs[gi];
+    if (g.tipo === "viaje") logAgente(`${ICON[g.medio_code]||"🚍"} Abordando ${g.medio} · ${g.linea} (${g.desde} → ${g.hasta}).`, "ok", g.medio);
+    else if (g.tipo === "transbordo") logAgente(`🚶 Transbordo en «${g.desde}» hacia ${g.a_medio} · ${g.a_linea} (${g.metros} m).`, "warn", "Transbordo");
+  }
+  if (i !== sim.ultEst) {
+    sim.ultEst = i;
+    const ico = ICON[a.medio_code] || "📍";
+    if (i === 0) logAgente(`${ico} Salida desde «${a.nombre}» (${a.medio} · ${a.linea}).`, "ok", "En ruta");
+    else if (i === sim.ruta.length - 1) logAgente(`🏁 Llegada al destino: «${a.nombre}».`, "ok", "Completado");
+    else logAgente(`${ico} Pasando por «${a.nombre}» — ${a.medio} · ${a.linea}.`, "ok", "En ruta");
+  }
+
+  const rest = Math.max(0, sim.fin - sim.t);
+  if ($("#s-prog")) $("#s-prog").style.width = (sim.fin ? sim.t/sim.fin*100 : 100) + "%";
+  if ($("#s-now")) {
+    $("#s-now").innerHTML = sim.t >= sim.fin
+      ? `<b>¡Llegaste a ${esc(sim.ruta[sim.ruta.length-1].nombre)}!</b>`
+      : `${walking ? "Caminando a" : "En"} <b>${esc(a.nombre)}</b> (${esc(a.medio)} · ${esc(corto(tramos.get(a.tramo_id) || {linea:a.linea}))}) → <b>${esc(b.nombre)}</b> · ~${Math.ceil(rest)} min`;
+  }
+  document.querySelectorAll("#steps .step").forEach((s, k) => {
+    s.classList.toggle("act", k === gi);
+    s.classList.toggle("done", gi >= 0 ? k < gi : sim.t >= sim.fin);
+  });
+  if (sim.t >= sim.fin) { sim.playing = false; if ($("#b-play")) $("#b-play").textContent = "▶ Reanudar"; return; }
+  raf = requestAnimationFrame(tick);
+}
+
+async function calcular() {
+  const orig = sel.o || resolverEstacion($("#inputOrigen")?.value);
+  const dest = sel.d || resolverEstacion($("#inputDestino")?.value);
+  if (!orig || !dest) { showErr("Elige un origen y destino válidos de la lista o del mapa."); return; }
+  sel.o = orig; sel.d = dest;
+  showErr("");
+  detener();
+  const r = await pedirRuta(orig.id, dest.id, false);
+  if (!r.ok) { showErr(r.error); logAgente(`Sin ruta: ${r.error}`, "bad", "Error"); return; }
+  if (agentLogEl) agentLogEl.innerHTML = "";
+  const resIni = r.tramos.filter(g => g.tipo === "viaje").map(g => `${g.medio} ${g.linea}`).join(" → ");
+  logAgente(`Ruta calculada (${Math.round(r.tiempo_total_min)} min, ${r.distancia_km} km): ${resIni}.`, "ok", "En ruta");
+  iniciar(r, 0);
+}
+$("#btnCalcularRuta")?.addEventListener("click", calcular);
+
+function reanudar() { if (!sim) return; sim.last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); }
+$("#b-play")?.addEventListener("click", () => {
+  if (!sim) return;
+  if (sim.t >= sim.fin) sim.t = 0;
+  sim.playing = !sim.playing;
+  $("#b-play").textContent = sim.playing ? "⏸ Pausar" : "▶ Reanudar";
+  reanudar();
+});
+$("#b-restart")?.addEventListener("click", () => {
+  if (!sim) return;
+  sim.t = 0; sim.ultEst = -1; sim.ultLeg = -1; sim.playing = true;
+  if ($("#b-play")) $("#b-play").textContent = "⏸ Pausar";
+  reanudar();
+});
+$("#b-speed")?.addEventListener("change", e => { if (sim) sim.speed = +e.target.value; });
+$("#steps")?.addEventListener("click", e => {
+  const s = e.target.closest(".step");
+  if (!s || !sim) return;
+  const g = sim.legs[+s.dataset.i];
+  map.fitBounds(sim.ruta.slice(g.idx_inicio, g.idx_fin+1).map(n => [n.lat, n.lon]), {padding:[70,70], maxZoom:16});
+});
+
+async function recalcular(oId, dId, forzado) {
+  const llevado = sim ? sim.prev + sim.cum[sim.idxActual()] : 0;
+  logAgente(`Recalculando desde «${est.get(oId)?.nombre || oId}»…`, "warn", "Recalculando");
+  const r = await pedirRuta(oId, dId, forzado);
+  if (!r.ok) { showErr(r.error); logAgente(`Sin alterna: ${r.error}`, "bad", "Alerta"); return false; }
+  showErr("");
+  iniciar(r, llevado);
+  const resTramos = r.tramos.filter(g => g.tipo === "viaje").map(g => `${g.medio} ${g.linea}`).join(" → ");
+  logAgente(`Nueva ruta (${Math.round(r.tiempo_total_min)} min, ${r.num_transbordos} transbordos): ${resTramos}.`, "ok", "En ruta");
+  return true;
+}
+
+$("#ev-st")?.addEventListener("click", async () => {
+  if (!sim) return;
+  const i = sim.idxActual(), sig = sim.ruta[i+1];
+  if (!sig || i + 1 === sim.ruta.length - 1) return;
+  const p = est.get(sig.id);
+  cerradasSim.add(p.id); pintarEstacion(p); actualizarKpis();
+  logAgente(`Cierre en «${p.nombre}» (${p.tramo.linea}). Buscando desvío…`, "warn", "Incidencia");
+  if (!await recalcular(sim.ruta[i].id, sim.ruta[sim.ruta.length-1].id, true)) { cerradasSim.delete(p.id); pintarEstacion(p); actualizarKpis(); }
+});
+
+$("#ev-ln")?.addEventListener("click", async () => {
+  if (!sim) return;
+  const i = sim.idxActual(), nodo = sim.ruta[Math.min(i+1, sim.ruta.length-1)];
+  const t = tramos.get(nodo.via === "transbordo" ? sim.ruta[i].tramo_id : nodo.tramo_id);
+  if (!t || t.cerrada || sim.ruta[sim.ruta.length-1].tramo_id === t.id) return;
+  const r = await fetch(API.toggle, {
+    method:"POST",
+    headers:{"Content-Type":"application/json", "X-CSRFToken":getCookie("csrftoken")},
+    body:JSON.stringify({tramo_id:t.id, accion:"cerrar", tipo:"RIESGO_OPERATIVO", descripcion:"Bloqueo generado desde el simulador de ruta."})
+  }).then(resp => resp.json());
+  if (!r.ok) return;
+  t.cerrada = true; t.estado = "BLOQUEADA"; t.estado_label = "Bloqueada";
+  aplicarEstadoTramo(t);
+  logAgente(`Bloqueo en ${t.medio_label} ${t.linea}. ${r.ruta_alterna || ""}`, "bad", "Bloqueo activo");
+  await recalcular(sim.ruta[i].id, sim.ruta[sim.ruta.length-1].id, true);
+});
+
+$("#ev-agente")?.addEventListener("click", async () => {
+  if (!sim) return;
+  const i = sim.idxActual(), destId = sim.ruta[sim.ruta.length - 1].id;
+  const restantes = sim.ruta.slice(i + 1, -1);
+  if (!restantes.length) return;
+  const objetivo = restantes[Math.floor(Math.random() * restantes.length)];
+  const t = tramos.get(objetivo.tramo_id);
+  if (t && !t.cerrada && sim.ruta[sim.ruta.length - 1].tramo_id !== t.id && Math.random() < 0.5) {
+    const r = await fetch(API.yolo, {
+      method:"POST",
+      headers:{"Content-Type":"application/json", "X-CSRFToken":getCookie("csrftoken")},
+      body:JSON.stringify({tramo_id:t.id, confianza:0.94, objeto_detectado:"congestion_severa", descripcion:`Incidencia automática en ${t.linea} cerca de ${objetivo.nombre}.`})
+    }).then(resp => resp.json());
+    if (r.status === "alerta_registrada") {
+      t.cerrada = true; t.estado = "BLOQUEADA"; t.estado_label = "Bloqueada";
+      aplicarEstadoTramo(t);
+      logAgente(`Alerta automática en ${t.medio_label} ${t.linea}. ${r.ruta_alterna || ""}`, "bad", "Alerta Agente");
+      await recalcular(sim.ruta[i].id, destId, true);
+      return;
+    }
+  }
+  const p = est.get(objetivo.id);
+  if (p && !cerradasSim.has(p.id)) {
+    cerradasSim.add(p.id); pintarEstacion(p); actualizarKpis();
+    logAgente(`Cierre imprevisto en «${p.nombre}» (${p.tramo.linea}). Re-enrutando…`, "warn", "Alerta Agente");
+    if (!await recalcular(sim.ruta[i].id, destId, true)) { cerradasSim.delete(p.id); pintarEstacion(p); actualizarKpis(); }
+  }
+});
+
+async function restablecerRedCompleta() {
+  await fetch(API.reset, {method:"POST", headers:{"X-CSRFToken":getCookie("csrftoken")}});
+  cerradasSim.clear();
+  tramos.forEach(t => { t.cerrada = false; t.estado = "OPERATIVA"; t.estado_label = "Operativa"; aplicarEstadoTramo(t); });
+  logAgente("Red restablecida al 100% de operación.", "ok", "Monitoreando");
+  if (sim) recalcular(sim.ruta[sim.idxActual()].id, sim.ruta[sim.ruta.length-1].id, false);
+}
+$("#ev-reset")?.addEventListener("click", restablecerRedCompleta);
+$("#btnRestablecerTodo")?.addEventListener("click", async () => {
+  detener();
+  await restablecerRedCompleta();
+});
+$("#b-cancel")?.addEventListener("click", async () => {
+  detener();
+  sel.o = null; sel.d = null;
+  comboOrigen?.clear();
+  comboDestino?.clear();
+  Object.values(pinLayers).forEach(m => m && map.removeLayer(m));
+  showErr("");
+  await restablecerRedCompleta();
+});
+
+// Cerrar / abrir SOLO una estación o tramo / línea completa + Combobox de Incidencias
+const selLineaCierre = $("#selectLineaToggle");
+const selEstacionCierre = $("#selectEstacionToggle");
+const btnToggleLinea = $("#btnToggleLinea");
+const infoCierreSel = $("#infoCierreSeleccion");
+const btnsModoCierre = Array.from(document.querySelectorAll(".cierre-modo-btn"));
+
+const incAlcanceInput = $("#incAlcanceInput");
+const incTramoIdInput = $("#incTramoIdInput");
+const incEstacionWrap = $("#incEstacionWrap");
+const incEstacionIdInput = $("#incEstacionIdInput");
+const incEstacionNombreInput = $("#incEstacionNombreInput");
+const incTipoInput = $("#incTipoInput");
+const incNotificarInput = $("#incNotificarInput");
+const incDescripcionInput = $("#incDescripcionInput");
+
+const OPCIONES_ALCANCE = [
+  { value: "tramo", label: "Tramo / línea completa", meta: "Línea", color: "#0059A6" },
+  { value: "estacion", label: "Solo una estación", meta: "Estación", color: "#dc2626" }
+];
+
+const OPCIONES_TIPO = [
+  { value: "ACCIDENTE_FALLECIDOS", label: "Accidente con personas fallecidas", meta: "Crítico", color: "#991b1b" },
+  { value: "ACCIDENTE_LESIONADOS", label: "Accidente con personas lesionadas", meta: "Emergencia", color: "#dc2626" },
+  { value: "ACCIDENTE_SIN_LESIONADOS", label: "Accidente vehicular sin lesionados", meta: "Tránsito", color: "#ea580c" },
+  { value: "FALLA_INFRAESTRUCTURA", label: "Falla de infraestructura o equipo en vía", meta: "Vía", color: "#d97706" },
+  { value: "FALLA_UNIDAD", label: "Falla de unidad o material rodante", meta: "Unidad", color: "#ca8a04" },
+  { value: "RIESGO_OPERATIVO", label: "Riesgo operativo en vía", meta: "Operación", color: "#0284c7" },
+  { value: "CONDUCTA_PERSONAL", label: "Conducta del personal", meta: "Personal", color: "#6366f1" },
+  { value: "QUEJA_SERVICIO", label: "Queja de servicio", meta: "Usuario", color: "#0d9488" },
+  { value: "OTRO_NO_CLASIFICABLE", label: "Otro / no clasificable", meta: "General", color: "#64748b" }
+];
+
+const DESTINOS_COLOR = {
+  SEGURIDAD: "#dc2626",
+  PROTECCION_CIVIL: "#ea580c",
+  MANTENIMIENTO: "#d97706",
+  ATENCION_USUARIOS: "#0284c7",
+  JURIDICO: "#6366f1",
+  DIRECCION: "#0059A6"
+};
+
+const OPCIONES_NOTIFICAR = [
+  { value: "", label: "-- Solo en tráfico --", meta: "Local", color: "#64748b" },
+  {% for clave, nombre in destinos %}
+    { value: "{{ clave|escapejs }}", label: "{{ nombre|escapejs }}", meta: "Área", color: DESTINOS_COLOR["{{ clave|escapejs }}"] || "#0059A6" }{% if not forloop.last %},{% endif %}
+  {% endfor %}
+];
+
+let modoCierre = "tramo";
+let ultimoCierreContexto = "";
+let comboIncAlcance = null;
+let comboIncTramo = null;
+let comboIncEstacion = null;
+let comboIncTipo = null;
+let comboIncNotificar = null;
+
+function aplicarAlcanceIncidencia(nuevoAlcance, syncModoCierre = true) {
+  const alcance = nuevoAlcance === "estacion" ? "estacion" : "tramo";
+  if (incAlcanceInput) incAlcanceInput.value = alcance;
+  if (incEstacionWrap) incEstacionWrap.classList.toggle("oculto", alcance !== "estacion");
+
+  if (syncModoCierre) {
+    modoCierre = alcance;
+    btnsModoCierre.forEach(btn => btn.classList.toggle("activo", btn.dataset.modo === alcance));
+  }
+
+  const p = est.get(+(incEstacionIdInput?.value || selEstacionCierre?.value || 0));
+  if (alcance === "estacion" && p) {
+    if (incEstacionIdInput) incEstacionIdInput.value = String(p.id);
+    if (incEstacionNombreInput) incEstacionNombreInput.value = p.nombre;
+  } else {
+    if (incEstacionIdInput) incEstacionIdInput.value = "";
+    if (incEstacionNombreInput) incEstacionNombreInput.value = "";
+  }
+}
+
+function poblarEstacionesDeTramo(t) {
+  const paradas = t?.paradas || [];
+  const prevCierreId = +(selEstacionCierre?.value || 0);
+  const prevIncEstId = +(incEstacionIdInput?.value || 0);
+
+  if (selEstacionCierre) {
+    selEstacionCierre.innerHTML = paradas.length
+      ? paradas.map(p => {
+          const cerr = cerradasSim.has(p.id);
+          return `<option value="${p.id}">${p.orden}. ${esc(p.nombre)}${cerr ? " (Estación cerrada)" : ""}</option>`;
+        }).join("")
+      : `<option value="">Sin estaciones disponibles</option>`;
+    if (paradas.some(p => p.id === prevCierreId)) {
+      selEstacionCierre.value = String(prevCierreId);
+    }
+  }
+
+  const elegida = paradas.find(p => p.id === prevIncEstId) || paradas[0] || null;
+  if (elegida) {
+    if (incEstacionIdInput) incEstacionIdInput.value = String(elegida.id);
+    if (incEstacionNombreInput) incEstacionNombreInput.value = elegida.nombre;
+    comboIncEstacion?.setByValue(elegida.id, true);
+  } else {
+    if (incEstacionIdInput) incEstacionIdInput.value = "";
+    if (incEstacionNombreInput) incEstacionNombreInput.value = "";
+    comboIncEstacion?.clear();
+  }
+  aplicarAlcanceIncidencia(incAlcanceInput?.value || "tramo", false);
+}
+
+function sincronizarDescripcionIncidencia() {
+  if (!incDescripcionInput || !ultimoCierreContexto) return;
+  if (incTramoIdInput && selLineaCierre?.value) {
+    incTramoIdInput.value = selLineaCierre.value;
+    comboIncTramo?.setByValue(selLineaCierre.value, true);
+  }
+  if (!incDescripcionInput.value.trim()) {
+    incDescripcionInput.value = ultimoCierreContexto;
+  }
+}
+
+function actualizarUIEstadoLineas() {
+  if (!selLineaCierre || !btnToggleLinea) return;
+  const t = tramos.get(+selLineaCierre.value);
+  if (!t) return;
+  poblarEstacionesDeTramo(t);
+
+  if (modoCierre === "estacion") {
+    selEstacionCierre?.classList.remove("oculto");
+    const p = est.get(+selEstacionCierre?.value);
+    const cerrEst = p ? cerradasSim.has(p.id) : false;
+    btnToggleLinea.textContent = cerrEst ? "Abrir estación" : "Cerrar estación";
+    if (infoCierreSel) {
+      infoCierreSel.textContent = p
+        ? `Solo estación: «${p.nombre}» en ${t.medio_label} · ${t.linea} (${cerrEst ? "Cerrada" : "Abierta"})`
+        : "Selecciona una estación del tramo.";
+    }
+  } else {
+    selEstacionCierre?.classList.add("oculto");
+    btnToggleLinea.textContent = t.cerrada ? "Abrir línea" : "Cerrar línea";
+    if (infoCierreSel) {
+      infoCierreSel.textContent = `Tramo / línea completa: ${t.medio_label} · ${t.linea} (${t.estado_label || (t.cerrada ? "Bloqueada" : "Operativa")})`;
+    }
+  }
+}
+
+// Montar combobox de Incidencias con el mismo estilo de Ruta
+comboIncAlcance = montarComboOpciones({
+  inputId: "#incAlcanceCombo",
+  menuId: "#menuIncAlcance",
+  swatchId: "#swatchIncAlcance",
+  getItems: () => OPCIONES_ALCANCE,
+  onSelect: (it) => {
+    aplicarAlcanceIncidencia(it.value, true);
+    actualizarUIEstadoLineas();
+  }
+});
+
+comboIncTramo = montarComboOpciones({
+  inputId: "#incTramoCombo",
+  menuId: "#menuIncTramo",
+  swatchId: "#swatchIncTramo",
+  getItems: () => [...tramos.values()].map(t => ({
+    value: t.id,
+    label: t.linea,
+    inputText: `[${t.medio_label}] ${t.linea}`,
+    meta: t.medio_label,
+    color: t.color || "#64748b",
+    raw: t
+  })),
+  onSelect: (it) => {
+    if (incTramoIdInput) incTramoIdInput.value = String(it.value);
+    if (selLineaCierre) selLineaCierre.value = String(it.value);
+    actualizarUIEstadoLineas();
+  }
+});
+
+comboIncEstacion = montarComboOpciones({
+  inputId: "#incEstacionCombo",
+  menuId: "#menuIncEstacion",
+  swatchId: "#swatchIncEstacion",
+  getItems: () => {
+    const t = tramos.get(+(incTramoIdInput?.value || selLineaCierre?.value || 0));
+    return (t?.paradas || []).map(p => {
+      const cerr = cerradasSim.has(p.id);
+      return {
+        value: p.id,
+        label: `${p.orden}. ${p.nombre}`,
+        inputText: p.nombre,
+        meta: cerr ? "Cerrada" : corto(p.tramo),
+        color: cerr ? "#dc2626" : (p.tramo.color || "#64748b"),
+        raw: p
+      };
+    });
+  },
+  onSelect: (it) => {
+    const p = it.raw;
+    if (!p) return;
+    if (incEstacionIdInput) incEstacionIdInput.value = String(p.id);
+    if (incEstacionNombreInput) incEstacionNombreInput.value = p.nombre;
+    if (selEstacionCierre) selEstacionCierre.value = String(p.id);
+    actualizarUIEstadoLineas();
+  }
+});
+
+comboIncTipo = montarComboOpciones({
+  inputId: "#incTipoCombo",
+  menuId: "#menuIncTipo",
+  swatchId: "#swatchIncTipo",
+  getItems: () => OPCIONES_TIPO,
+  onSelect: (it) => {
+    if (incTipoInput) incTipoInput.value = it.value;
+  }
+});
+
+comboIncNotificar = montarComboOpciones({
+  inputId: "#incNotificarCombo",
+  menuId: "#menuIncNotificar",
+  swatchId: "#swatchIncNotificar",
+  getItems: () => OPCIONES_NOTIFICAR,
+  onSelect: (it) => {
+    if (incNotificarInput) incNotificarInput.value = it.value;
+  }
+});
+
+comboIncAlcance?.setByValue("tramo", true);
+if (incTramoIdInput?.value) comboIncTramo?.setByValue(incTramoIdInput.value, true);
+if (incTipoInput?.value) comboIncTipo?.setByValue(incTipoInput.value, true);
+comboIncNotificar?.setByValue(incNotificarInput?.value || "", true);
+
+btnsModoCierre.forEach(b => {
+  b.addEventListener("click", () => {
+    modoCierre = b.dataset.modo || "tramo";
+    btnsModoCierre.forEach(btn => btn.classList.toggle("activo", btn === b));
+    comboIncAlcance?.setByValue(modoCierre, true);
+    aplicarAlcanceIncidencia(modoCierre, false);
+    actualizarUIEstadoLineas();
+  });
+});
+
+selLineaCierre?.addEventListener("change", () => {
+  if (incTramoIdInput) incTramoIdInput.value = selLineaCierre.value;
+  comboIncTramo?.setByValue(selLineaCierre.value, true);
+  actualizarUIEstadoLineas();
+});
+
+selEstacionCierre?.addEventListener("change", () => {
+  if (incEstacionIdInput && selEstacionCierre.value) {
+    incEstacionIdInput.value = selEstacionCierre.value;
+    const p = est.get(+selEstacionCierre.value);
+    if (incEstacionNombreInput && p) incEstacionNombreInput.value = p.nombre;
+    comboIncEstacion?.setByValue(selEstacionCierre.value, true);
+  }
+  actualizarUIEstadoLineas();
+});
+
+// Cierra/abre SOLO la estación elegida (sin cerrar todo el tramo) o cierra/abre el tramo completo
+btnToggleLinea?.addEventListener("click", async () => {
+  const t = tramos.get(+selLineaCierre.value);
+  if (!t) return;
+
+  if (modoCierre === "estacion") {
+    const p = est.get(+selEstacionCierre?.value);
+    if (!p) return;
+    const estabaCerrada = cerradasSim.has(p.id);
+    if (estabaCerrada) {
+      cerradasSim.delete(p.id);
+      ultimoCierreContexto = `Apertura de estación «${p.nombre}» (solo estación) en ${t.medio_label} · ${t.linea}.`;
+      logAgente(`✅ Estación reabierta: «${p.nombre}» (${t.medio_label} · ${t.linea}).`, "ok", "Estación abierta");
+    } else {
+      cerradasSim.add(p.id);
+      ultimoCierreContexto = `Cierre de estación «${p.nombre}» (solo estación) en ${t.medio_label} · ${t.linea}.`;
+      logAgente(`🚧 Estación cerrada: «${p.nombre}» (${t.medio_label} · ${t.linea}).`, "bad", "Estación cerrada");
+    }
+    if (incTramoIdInput) incTramoIdInput.value = String(t.id);
+    comboIncTramo?.setByValue(t.id, true);
+    comboIncAlcance?.setByValue("estacion", true);
+    aplicarAlcanceIncidencia("estacion", false);
+    if (incEstacionIdInput) incEstacionIdInput.value = String(p.id);
+    if (incEstacionNombreInput) incEstacionNombreInput.value = p.nombre;
+    comboIncEstacion?.setByValue(p.id, true);
+    pintarEstacion(p);
+    actualizarKpis();
+    actualizarUIEstadoLineas();
+    sincronizarDescripcionIncidencia();
+    if (sim) await recalcular(sim.ruta[sim.idxActual()].id, sim.ruta[sim.ruta.length-1].id, true);
+    return;
+  }
+
+  const accion = t.cerrada ? "restablecer" : "cerrar";
+  const r = await fetch(API.toggle, {
+    method:"POST",
+    headers:{"Content-Type":"application/json", "X-CSRFToken":getCookie("csrftoken")},
+    body:JSON.stringify({tramo_id:t.id, accion, tipo:"RIESGO_OPERATIVO", descripcion:`Cierre/apertura de ${t.medio_label} ${t.linea}.`})
+  }).then(resp => resp.json());
+  if (!r.ok) return;
+  t.cerrada = r.estado !== "OPERATIVA";
+  t.estado = r.estado;
+  t.estado_label = t.cerrada ? "Bloqueada" : "Operativa";
+  ultimoCierreContexto = `${t.cerrada ? "Cierre de tramo / línea" : "Apertura de tramo / línea"}: ${t.medio_label} · ${t.linea}.`;
+  if (incTramoIdInput) incTramoIdInput.value = String(t.id);
+  comboIncTramo?.setByValue(t.id, true);
+  comboIncAlcance?.setByValue("tramo", true);
+  aplicarAlcanceIncidencia("tramo", false);
+  aplicarEstadoTramo(t);
+  sincronizarDescripcionIncidencia();
+  logAgente(`${t.cerrada ? "🚧 Línea cerrada" : "✅ Línea reabierta"}: ${t.medio_label} · ${t.linea}.`, t.cerrada ? "bad" : "ok", t.cerrada ? "Línea cerrada" : "Operativa");
+  if (sim) await recalcular(sim.ruta[sim.idxActual()].id, sim.ruta[sim.ruta.length-1].id, t.cerrada);
+});
+
+$("#formRegistrarIncidencia")?.addEventListener("submit", () => {
+  aplicarAlcanceIncidencia(incAlcanceInput?.value || "tramo", false);
+  if (incTramoIdInput && !incTramoIdInput.value && selLineaCierre?.value) {
+    incTramoIdInput.value = selLineaCierre.value;
+  }
+  const alcance = incAlcanceInput?.value || "tramo";
+  const p = est.get(+(incEstacionIdInput?.value || 0));
+  if (incDescripcionInput) {
+    let texto = incDescripcionInput.value.trim();
+    if (!texto && ultimoCierreContexto) {
+      texto = ultimoCierreContexto;
+    }
+    if (alcance === "estacion" && p && !norm(texto).includes(p.norm)) {
+      const prefijo = `[Estación: ${p.nombre}]`;
+      texto = texto ? `${prefijo} ${texto}` : `Incidente en estación ${p.nombre}.`;
+    }
+    if (texto) incDescripcionInput.value = texto;
+  }
+});
+
+// Filtro de catálogo
+$("#filtroCatalogo")?.addEventListener("input", e => {
+  const q = norm(e.target.value.trim());
+  document.querySelectorAll("#tablaCatalogo tbody tr.cat-row").forEach(row => {
+    const match = !q || norm(row.dataset.texto || "").includes(q);
+    row.style.display = match ? "" : "none";
+  });
+});
+
+// Arranque
+tramos.forEach(t => { if (t.cerrada) aplicarEstadoTramo(t); });
+renderLeyenda();
+actualizarKpis();
+actualizarUIEstadoLineas();
+aplicarSistema(sistemaVisible);
+activarModulo("trafico");
+})();
+</script>
 {% endblock %}
