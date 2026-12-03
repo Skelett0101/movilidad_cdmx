@@ -165,13 +165,8 @@
       "direccion": "Cuatro Caminos <-> Tasqueña",
       "estacion_o_tramo": "Corredor Línea 2",
       "horario": "05:00 - 00:00",
-<<<<<<< HEAD
       "estado": "BLOQUEADA",
       "estado_label": "Bloqueada",
-=======
-      "estado": "OPERATIVA",
-      "estado_label": "Operativa",
->>>>>>> origin/main
       "latitud": 19.4326,
       "longitud": -99.1332,
       "color": "#005EB8",
@@ -519,13 +514,8 @@
       "direccion": "Martín Carrera <-> Santa Anita",
       "estacion_o_tramo": "Corredor Línea 4",
       "horario": "05:00 - 00:00",
-<<<<<<< HEAD
       "estado": "OPERATIVA",
       "estado_label": "Operativa",
-=======
-      "estado": "BLOQUEADA",
-      "estado_label": "Bloqueada",
->>>>>>> origin/main
       "latitud": 19.4394,
       "longitud": -99.1194,
       "color": "#6EC1E4",
@@ -4769,11 +4759,7 @@
       "descripcion": "[Estación: Pantitlán] Falla en equipo vial",
       "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
       "origen": "PANEL_WEB",
-<<<<<<< HEAD
       "activa": false
-=======
-      "activa": true
->>>>>>> origin/main
     },
     {
       "id": 8,
@@ -4784,7 +4770,6 @@
       "descripcion": "Falla en equipo vial",
       "ruta_alterna": "[Agente Tráfico] Transbordo por Metrobús Línea 5, Metrobús Línea 6, Metro Línea 5.",
       "origen": "PANEL_WEB",
-<<<<<<< HEAD
       "activa": false
     },
     {
@@ -4895,8 +4880,6 @@
       "descripcion": "Falla de Infraestructura en Linea 2",
       "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
       "origen": "PANEL_WEB",
-=======
->>>>>>> origin/main
       "activa": true
     }
   ],
@@ -4926,10 +4909,6 @@
       "saldo_fmt": "210.00"
     }
   ],
-<<<<<<< HEAD
   "next_incidencia_id": 19,
-=======
-  "next_incidencia_id": 9,
->>>>>>> origin/main
   "next_parada_id": 90000
 }
