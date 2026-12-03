@@ -7,7 +7,6 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
 from core import notificaciones
-from core.decorators import rol_requerido
 from core.departamentos import DEPARTAMENTOS
 from core.views import panel_depto
 
@@ -114,19 +113,26 @@ MAPA_RED = _mapa('Mapa STC Metro Movilidad Integrada2024.jpg')
 TIPOS = ('Queja', 'Duda', 'Asesoría', 'Urgencia')
 
 
-@rol_requerido('atencion')
 def panel(request):
+    """Página PÚBLICA del módulo: la usa el cliente, sin cuenta ni contraseña.
+
+    Por eso no lleva @rol_requerido('atencion'): cualquiera que abra
+    /atencion/ ve el formulario de reporte. Los departamentos internos
+    (Seguridad, Tráfico, etc.) sí siguen protegidos con su rol.
+    """
     extra = {'sistemas': SISTEMAS, 'mapa_red': MAPA_RED}
     return panel_depto(request, 'atencion', 'atencion_usuario/vista/panel.html', extra)
 
 
-@rol_requerido('atencion')
 @require_POST
 def enviar_reporte(request):
     """Manda el reporte revisado a Seguridad y jurídico como notificación JSON.
 
     El mensaje queda en notificaciones/seguridad/<fecha>_atencion_a_seguridad_<id>.json
     y aparece en la bandeja del departamento de destino.
+
+    También es público: el cliente manda su reporte sin iniciar sesión y se
+    identifica como 'Cliente (sin sesión)' cuando no hay usuario.
     """
     try:
         datos = json.loads(request.body.decode('utf-8') or '{}')
@@ -150,6 +156,11 @@ def enviar_reporte(request):
     if not estacion:
         return JsonResponse({'ok': False, 'mensaje': 'Escribe la estación o el punto de referencia.'}, status=400)
 
+    if request.user.is_authenticated:
+        reportado_por = request.user.get_full_name() or request.user.username
+    else:
+        reportado_por = 'Cliente (sin sesión)'
+
     destino = DEPARTAMENTOS['seguridad']
     mensaje = notificaciones.enviar(
         'atencion', 'seguridad',
@@ -162,7 +173,7 @@ def enviar_reporte(request):
             'descripcion': descripcion,
             'referencias': referencias,
             'evidencia': {'cantidad': len(evidencia), 'archivos': evidencia},
-            'reportado_por': request.user.get_full_name() or request.user.username,
+            'reportado_por': reportado_por,
         },
     )
     return JsonResponse({
