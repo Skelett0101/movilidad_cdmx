@@ -30,7 +30,7 @@
   </div>
 </div>
 
-<!-- Asistente operativo con soporte de fotografía -->
+<!-- Asistente operativo con validación previa y confirmación -->
 <section class="op-agent-bar-box">
   <div class="op-agent-top">
     <h2>Asistente Operativo de Ruta <span class="pill">Asignación Rápida</span></h2>
@@ -45,7 +45,7 @@
   <form id="form-agente" class="op-agent-form" style="flex-wrap:wrap;">
     <input type="text" id="inp-prompt-agente" placeholder="Instrucción rápida (ej. Asigna un Metro en turno matutino)..." required style="min-width:240px;">
 
-    <label for="inp-foto-agente" class="btn-ghost" style="margin-top:0; padding:0.42rem 0.7rem; font-size:0.82rem; cursor:pointer; display:inline-flex; align-items:center; gap:7px;" title="Adjuntar fotografía antes de asignar">
+    <label for="inp-foto-agente" class="btn-ghost" style="margin-top:0; padding:0.42rem 0.7rem; font-size:0.82rem; cursor:pointer; display:inline-flex; align-items:center; gap:7px;" title="Adjuntar fotografía antes de sugerir">
       <span id="preview-foto-agente" style="width:22px; height:24px; border-radius:4px; border:1px solid var(--linea); overflow:hidden; display:inline-flex; align-items:center; justify-content:center; font-size:0.7rem; background:var(--fondo);">📷</span>
       <span id="lbl-foto-agente">Foto opcional</span>
     </label>
@@ -193,15 +193,15 @@ document.addEventListener('DOMContentLoaded', () => {
   let indiceEdicion = null;
 
   const NOMBRES_PASOS = {
-    validar_compatibilidad: 'Licencia validada',
+    validar_compatibilidad: 'Tarjetón y licencia validados',
     evaluar_aptitud_ml: 'Aptitud de turno evaluada',
     notificar_departamento: 'Aviso enviado a Tráfico',
-    verificar_credencial_yolov8: 'Elementos del tarjetón verificados',
-    consultar_estado_flota_humana: 'Consulta de plantilla'
+    verificar_credencial_yolov8: 'Revisión de tarjetón',
+    consultar_estado_flota_humana: 'Disponibilidad verificada'
   };
 
   function formatearElemento(clase) {
-    if (clase === 'rostro_operador') return 'Identidad del operador';
+    if (clase === 'rostro_operador') return 'Fotografía del operador';
     if (clase === 'sello_oficial_movilidad_cdmx') return 'Sello oficial CDMX';
     if (clase === 'codigo_barras_control') return 'Código de control';
     if (clase && clase.startsWith('badge_licencia_')) return 'Categoría de licencia';
@@ -566,7 +566,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     cancelarEdicion();
     const urlCred = `{% url 'personal_operativo:credencial' %}?folio=${encodeURIComponent(folio)}`;
-    mensajeBox.innerHTML = `<div class="aviso">Folio <strong>${folio}</strong> generado${fotoFinal ? ' con fotografía' : ''}. <a href="${urlCred}" style="font-weight:700; color:inherit;">Abrir credencial →</a></div>`;
+    const avisoFoto = fotoFinal
+      ? 'con fotografía lista para revisión.'
+      : 'sin fotografía (recuerda subirla antes de validar el tarjetón).';
+    mensajeBox.innerHTML = `<div class="aviso">Folio <strong>${folio}</strong> generado ${avisoFoto} <a href="${urlCred}" style="font-weight:700; color:inherit;">Abrir credencial →</a></div>`;
     refrescarTodo();
   });
 
@@ -576,7 +579,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function enviarAlAgente(textoPrompt) {
     salidaAgente.style.display = 'block';
-    salidaAgente.innerHTML = '<em>Procesando solicitud operativa...</em>';
+    salidaAgente.style.borderLeft = '3px solid var(--c)';
+    salidaAgente.innerHTML = '<em>Verificando disponibilidad, tarjetones y compatibilidad...</em>';
+
+    const asignacionesConFoto = obtenerAsignaciones().map(a => ({
+      ...a,
+      foto: obtenerFotoAsignacion(a)
+    }));
 
     const resp = await fetch("{% url 'personal_operativo:agente_api' %}", {
       method: 'POST',
@@ -586,62 +595,17 @@ document.addEventListener('DOMContentLoaded', () => {
       },
       body: JSON.stringify({
         prompt: textoPrompt,
-        operadores: obtenerOperadores().filter(o => tieneLicenciaAsignada(o)),
-        asignaciones: obtenerAsignaciones()
+        operadores: obtenerOperadores(),
+        asignaciones: asignacionesConFoto
       })
     });
 
     const data = await resp.json();
-
-    let barraAccionNuevaAsig = '';
-    if (data.nueva_asignacion) {
-      const ops = obtenerOperadores();
-      const op = ops.find(o => o.id === data.nueva_asignacion.operadorId);
-      const fotoFinal = fotoAgenteDataUrl || (op ? (op.foto || '') : '');
-
-      data.nueva_asignacion.puesto = op ? (op.puesto || 'Operador') : 'Operador';
-      data.nueva_asignacion.foto = fotoFinal;
-
-      const asigs = obtenerAsignaciones();
-      asigs.unshift(data.nueva_asignacion);
-      guardarAsignaciones(asigs);
-
-      if (op) {
-        op.estatus = 'En ruta';
-        if (fotoFinal) op.foto = fotoFinal;
-        guardarOperadores(ops);
-      }
-
-      limpiarFotoAgente();
-      refrescarTodo();
-
-      const folioNuevo = data.nueva_asignacion.folio;
-      const urlCredNuevo = `{% url 'personal_operativo:credencial' %}?folio=${encodeURIComponent(folioNuevo)}`;
-      const thumbHtml = fotoFinal
-        ? `<img src="${fotoFinal}" alt="${data.nueva_asignacion.operadorNombre}" style="width:100%; height:100%; object-fit:cover;">`
-        : obtenerIniciales(data.nueva_asignacion.operadorNombre);
-
-      barraAccionNuevaAsig = `
-        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--linea); display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:9px;">
-            <div class="op-mini-avatar" id="agente-thumb-nueva">${thumbHtml}</div>
-            <div style="font-size:0.82rem;">
-              <strong>${data.nueva_asignacion.operadorNombre}</strong> (${folioNuevo})<br>
-              <span style="color:var(--suave);" id="agente-estado-foto">${fotoFinal ? 'Fotografía lista para tarjetón' : 'Sin fotografía asignada aún'}</span>
-            </div>
-          </div>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <label for="inp-foto-post-agente" class="btn-ghost" style="margin-top:0; padding:0.35rem 0.65rem; font-size:0.78rem; cursor:pointer;">Subir / Cambiar Foto</label>
-            <input type="file" id="inp-foto-post-agente" accept="image/*" hidden>
-            <button type="button" id="btn-editar-nueva-agente" class="btn-ghost" style="margin-top:0; padding:0.35rem 0.65rem; font-size:0.78rem;">Editar Asignación</button>
-            <a href="${urlCredNuevo}" class="btn-c" style="display:inline-block; margin-top:0; padding:0.36rem 0.7rem; font-size:0.78rem; text-decoration:none;">Ver Tarjetón →</a>
-          </div>
-        </div>
-      `;
-    }
+    const esErrorOAlerta = data.ok === false;
+    salidaAgente.style.borderLeft = esErrorOAlerta ? '4px solid #dc2626' : '3px solid var(--c)';
 
     const pasosHtml = (data.traza || [])
-      .map(t => `<span class="op-badge solido" style="margin:0 4px 4px 0;">${NOMBRES_PASOS[t.tool] || t.tool}</span>`)
+      .map(t => `<span class="op-badge ${esErrorOAlerta ? 'alerta' : 'solido'}" style="margin:0 4px 4px 0;">${NOMBRES_PASOS[t.tool] || t.tool}</span>`)
       .join('');
 
     let extraHtml = '';
@@ -654,32 +618,86 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       `;
     } else if (data.vision) {
-      const boxes = (data.vision.detecciones || [])
-        .map(d => `<span class="op-chip">${formatearElemento(d.clase)} (${Math.round(d.confianza * 100)}%)</span>`)
-        .join('');
-      extraHtml = `<div class="op-chip-list">${boxes}</div>`;
+      const dets = data.vision.detecciones || [];
+      if (dets.length > 0) {
+        const boxes = dets
+          .map(d => {
+            if (d.presente === false) {
+              return `<span class="op-badge alerta">${formatearElemento(d.clase)}: Faltante (No aprueba)</span>`;
+            }
+            return `<span class="op-chip">${formatearElemento(d.clase)} (${Math.round(d.confianza * 100)}%)</span>`;
+          })
+          .join('');
+        extraHtml = `<div class="op-chip-list">${boxes}</div>`;
+      }
+
+      if (data.vision.falta_foto && data.vision.folio) {
+        extraHtml += `
+          <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--linea); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:0.8rem; color:#7f1d1d;"><strong>Revisión bloqueada:</strong> Adjunta una foto al tarjetón ${data.vision.folio} para aprobarlo.</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <label for="inp-foto-reparar-tarjeton" class="btn-c" style="margin-top:0; padding:0.34rem 0.68rem; font-size:0.78rem; cursor:pointer;">Subir Foto Ahora</label>
+              <input type="file" id="inp-foto-reparar-tarjeton" accept="image/*" hidden>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    let bloqueSugerenciaHtml = '';
+    if (data.sugerencia_asignacion) {
+      const sug = data.sugerencia_asignacion;
+      const fotoSug = fotoAgenteDataUrl || sug.foto || '';
+      sug.foto = fotoSug;
+
+      const thumbHtml = fotoSug
+        ? `<img src="${fotoSug}" alt="${sug.operadorNombre}" style="width:100%; height:100%; object-fit:cover;">`
+        : obtenerIniciales(sug.operadorNombre);
+
+      bloqueSugerenciaHtml = `
+        <div id="card-sugerencia-agente" style="margin-top:10px; padding:12px; background:var(--fondo); border:1px solid color-mix(in srgb, var(--c) 40%, var(--linea)); border-radius:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="op-mini-avatar" id="sugerencia-thumb">${thumbHtml}</div>
+              <div style="font-size:0.84rem; line-height:1.35;">
+                <span class="op-badge neutro" style="margin-bottom:4px;">Pendiente de confirmación</span><br>
+                <strong>${sug.operadorNombre}</strong> (${sug.operadorId}) · Tarjetón <strong>${sug.folioLicencia}</strong> (${sug.licencia})<br>
+                <span style="color:var(--suave);">${sug.medio} · ${sug.tipoUnidad} · Unidad <strong>${sug.numeroEconomico}</strong> · ${sug.turno}</span><br>
+                <span style="font-size:0.76rem; color:${fotoSug ? '#14532d' : '#78350f'};" id="sugerencia-estado-foto">
+                  ${fotoSug ? '✓ Fotografía lista para el tarjetón' : '⚠ Sin fotografía (puedes subirla aquí antes o después de confirmar)'}
+                </span>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <label for="inp-foto-sugerencia" class="btn-ghost" style="margin-top:0; padding:0.38rem 0.68rem; font-size:0.78rem; cursor:pointer;">${fotoSug ? 'Cambiar Foto' : 'Subir Foto'}</label>
+              <input type="file" id="inp-foto-sugerencia" accept="image/*" hidden>
+              <button type="button" id="btn-confirmar-sugerencia" class="btn-c" style="margin-top:0; padding:0.42rem 0.85rem; font-size:0.82rem;">Confirmar Asignación</button>
+              <button type="button" id="btn-descartar-sugerencia" class="btn-ghost" style="margin-top:0; padding:0.38rem 0.65rem; font-size:0.78rem;">Descartar</button>
+            </div>
+          </div>
+        </div>
+      `;
     }
 
     salidaAgente.innerHTML = `
       <div style="margin-bottom:6px;">${pasosHtml}</div>
-      <div><strong>Resultado:</strong> ${data.respuesta}</div>
+      <div><strong>${esErrorOAlerta ? 'Alerta:' : 'Resultado:'}</strong> ${data.respuesta}</div>
       ${extraHtml}
-      ${barraAccionNuevaAsig}
+      ${bloqueSugerenciaHtml}
     `;
 
-    if (data.nueva_asignacion) {
-      const folioTarget = data.nueva_asignacion.folio;
-      const inpPost = document.getElementById('inp-foto-post-agente');
-      const btnEditPost = document.getElementById('btn-editar-nueva-agente');
-
-      if (inpPost) {
-        inpPost.addEventListener('change', async () => {
-          const file = inpPost.files && inpPost.files[0];
+    // Handler para subir foto directamente cuando Verificar Tarjetón detecta que falta foto
+    if (data.vision && data.vision.falta_foto && data.vision.folio) {
+      const inpReparar = document.getElementById('inp-foto-reparar-tarjeton');
+      if (inpReparar) {
+        inpReparar.addEventListener('change', async () => {
+          const file = inpReparar.files && inpReparar.files[0];
           if (!file) return;
           try {
             const nuevaFoto = await procesarFotoOperador(file);
             const listaAsig = obtenerAsignaciones();
-            const itemAsig = listaAsig.find(a => a.folio === folioTarget);
+            const itemAsig = listaAsig.find(a => a.folio === data.vision.folio);
             if (itemAsig) {
               itemAsig.foto = nuevaFoto;
               guardarAsignaciones(listaAsig);
@@ -691,21 +709,82 @@ document.addEventListener('DOMContentLoaded', () => {
                 guardarOperadores(listaOps);
               }
             }
-            const thumb = document.getElementById('agente-thumb-nueva');
-            const estadoLbl = document.getElementById('agente-estado-foto');
-            if (thumb) thumb.innerHTML = `<img src="${nuevaFoto}" alt="Foto" style="width:100%; height:100%; object-fit:cover;">`;
-            if (estadoLbl) estadoLbl.textContent = 'Fotografía guardada en el tarjetón';
             refrescarTodo();
+            enviarAlAgente(`Verifica la credencial ${data.vision.folio}`);
+          } catch (err) {
+            mensajeBox.innerHTML = `<div class="aviso error">${err.message}</div>`;
+          }
+        });
+      }
+    }
+
+    // Handlers para la tarjeta de sugerencia antes de confirmar
+    if (data.sugerencia_asignacion) {
+      const sug = data.sugerencia_asignacion;
+      const inpFotoSug = document.getElementById('inp-foto-sugerencia');
+      const btnConfirmar = document.getElementById('btn-confirmar-sugerencia');
+      const btnDescartar = document.getElementById('btn-descartar-sugerencia');
+
+      if (inpFotoSug) {
+        inpFotoSug.addEventListener('change', async () => {
+          const file = inpFotoSug.files && inpFotoSug.files[0];
+          if (!file) return;
+          try {
+            const fotoProc = await procesarFotoOperador(file);
+            sug.foto = fotoProc;
+            const thumb = document.getElementById('sugerencia-thumb');
+            const estadoLbl = document.getElementById('sugerencia-estado-foto');
+            if (thumb) thumb.innerHTML = `<img src="${fotoProc}" alt="${sug.operadorNombre}" style="width:100%; height:100%; object-fit:cover;">`;
+            if (estadoLbl) {
+              estadoLbl.style.color = '#14532d';
+              estadoLbl.textContent = '✓ Fotografía lista para el tarjetón';
+            }
           } catch (err) {
             mensajeBox.innerHTML = `<div class="aviso error">${err.message}</div>`;
           }
         });
       }
 
-      if (btnEditPost) {
-        btnEditPost.addEventListener('click', () => {
-          const idxActual = obtenerAsignaciones().findIndex(a => a.folio === folioTarget);
-          if (idxActual !== -1) cargarAsignacionEnEditor(idxActual);
+      if (btnConfirmar) {
+        btnConfirmar.addEventListener('click', () => {
+          const asigs = obtenerAsignaciones();
+          const folioFinal = `CRED-OP-2026-${String(asigs.length + 1).padStart(3, '0')}`;
+          sug.folio = folioFinal;
+
+          asigs.unshift(sug);
+          guardarAsignaciones(asigs);
+
+          const ops = obtenerOperadores();
+          const op = ops.find(o => o.id === sug.operadorId);
+          if (op) {
+            op.estatus = 'En ruta';
+            if (sug.foto) op.foto = sug.foto;
+            guardarOperadores(ops);
+          }
+
+          limpiarFotoAgente();
+          refrescarTodo();
+
+          const urlCred = `{% url 'personal_operativo:credencial' %}?folio=${encodeURIComponent(folioFinal)}`;
+          const cardSug = document.getElementById('card-sugerencia-agente');
+          if (cardSug) {
+            cardSug.innerHTML = `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:0.84rem;">
+                <div>
+                  <span class="op-badge ok">Asignación confirmada</span>
+                  <strong style="margin-left:6px;">${folioFinal}</strong> · ${sug.operadorNombre} (${sug.medio} ${sug.numeroEconomico})
+                </div>
+                <a href="${urlCred}" class="btn-c" style="display:inline-block; margin-top:0; padding:0.36rem 0.75rem; font-size:0.78rem; text-decoration:none;">Ver Tarjetón →</a>
+              </div>
+            `;
+          }
+        });
+      }
+
+      if (btnDescartar) {
+        btnDescartar.addEventListener('click', () => {
+          salidaAgente.style.display = 'none';
+          salidaAgente.innerHTML = '';
         });
       }
     }

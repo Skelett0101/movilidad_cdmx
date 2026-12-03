@@ -283,7 +283,7 @@
     <div class="op-lic-card" style="margin-top:14px;">
       <strong>Control administrativo interno</strong>
       <div style="margin-top:4px; color:var(--suave); line-height:1.4;">
-        Acredita que la licencia vigente corresponde al sistema y vehículo asignado antes de salir a ruta.
+        Para aprobar la revisión oficial, el tarjetón debe contar con fotografía del operador, licencia vigente y unidad compatible.
       </div>
     </div>
   </section>
@@ -295,7 +295,7 @@
         <h2>Vista Previa del Tarjetón Oficial</h2>
         <small>Formato apaisado para portación en cabina o estación</small>
       </div>
-      <span class="op-badge solido">Autorizado en ruta</span>
+      <span class="op-badge solido" id="badge-estado-tarjeton">Autorizado en ruta</span>
     </div>
 
     <div id="area-impresion" class="tarjeton-stage">
@@ -310,12 +310,13 @@ document.addEventListener('DOMContentLoaded', () => {
   const contenedor = document.getElementById('contenedor-tarjeton');
   const btnValidar = document.getElementById('btn-validar-tarjeton');
   const resValidacion = document.getElementById('resultado-validacion');
+  const badgeEstadoTarjeton = document.getElementById('badge-estado-tarjeton');
   const asignaciones = obtenerAsignaciones();
 
   document.getElementById('kpi-total-cred').textContent = asignaciones.length;
 
   function formatearElemento(clase) {
-    if (clase === 'rostro_operador') return 'Identidad del operador';
+    if (clase === 'rostro_operador') return 'Fotografía del operador';
     if (clase === 'sello_oficial_movilidad_cdmx') return 'Sello oficial CDMX';
     if (clase === 'codigo_barras_control') return 'Código de control';
     if (clase && clase.startsWith('badge_licencia_')) return 'Categoría de licencia';
@@ -325,6 +326,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (asignaciones.length === 0) {
     selCredencial.innerHTML = '<option value="">Sin asignaciones registradas</option>';
     contenedor.innerHTML = '<div class="aviso error">No hay credenciales generadas. Asigna primero una unidad en la pestaña principal.</div>';
+    badgeEstadoTarjeton.className = 'op-badge alerta';
+    badgeEstadoTarjeton.textContent = 'Sin tarjetones';
     btnValidar.disabled = true;
     return;
   }
@@ -347,6 +350,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const iniciales = obtenerIniciales(asig.operadorNombre);
     const foto = obtenerFotoAsignacion(asig);
 
+    if (foto) {
+      badgeEstadoTarjeton.className = 'op-badge solido';
+      badgeEstadoTarjeton.textContent = 'Autorizado en ruta';
+    } else {
+      badgeEstadoTarjeton.className = 'op-badge alerta';
+      badgeEstadoTarjeton.textContent = 'Sin fotografía · No aprueba revisión';
+    }
+
     const bloqueFotoHtml = foto
       ? `
         <div class="tarjeton-foto">
@@ -355,10 +366,11 @@ document.addEventListener('DOMContentLoaded', () => {
         <span class="op-badge" style="margin-bottom:6px; font-size:.72rem;">ID: ${asig.operadorId}</span>
       `
       : `
-        <div class="tarjeton-foto">
+        <div class="tarjeton-foto" style="border-style:dashed;">
           ${iniciales}
-          <span>${asig.operadorId}</span>
+          <span>SIN FOTO</span>
         </div>
+        <span class="op-badge" style="margin-bottom:6px; font-size:.72rem;">ID: ${asig.operadorId}</span>
       `;
 
     contenedor.innerHTML = `
@@ -423,8 +435,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   btnValidar.addEventListener('click', async () => {
     resValidacion.style.display = 'block';
+    resValidacion.style.borderLeft = '3px solid var(--c)';
     resValidacion.innerHTML = '<em>Verificando elementos oficiales del tarjetón...</em>';
+
     const asig = asignaciones.find(a => a.folio === selCredencial.value) || asignaciones[0];
+    const asigConFoto = {
+      ...asig,
+      foto: obtenerFotoAsignacion(asig)
+    };
 
     const resp = await fetch("{% url 'personal_operativo:agente_api' %}", {
       method: 'POST',
@@ -435,15 +453,29 @@ document.addEventListener('DOMContentLoaded', () => {
       body: JSON.stringify({
         prompt: `Verifica la credencial ${asig.folio}`,
         operadores: obtenerOperadores(),
-        asignaciones: [asig]
+        asignaciones: [asigConFoto]
       })
     });
     const data = await resp.json();
+    const rechazado = data.ok === false;
+    resValidacion.style.borderLeft = rechazado ? '4px solid #dc2626' : '3px solid var(--c)';
+
     const dets = (data.vision && data.vision.detecciones) || [];
-    const chips = dets.map(d => `<span class="op-chip">${formatearElemento(d.clase)}: ${Math.round(d.confianza * 100)}%</span>`).join('');
+    const chips = dets.map(d => {
+      if (d.presente === false) {
+        return `<span class="op-badge alerta">${formatearElemento(d.clase)}: Faltante</span>`;
+      }
+      return `<span class="op-chip">${formatearElemento(d.clase)}: ${Math.round(d.confianza * 100)}%</span>`;
+    }).join('');
+
+    const accionFaltaFoto = rechazado
+      ? `<div style="margin-top:8px;"><a href="{% url 'personal_operativo:panel' %}" style="font-weight:700; font-size:0.8rem;">← Ir a Asignación de Unidades para subir foto</a></div>`
+      : '';
+
     resValidacion.innerHTML = `
-      <div><strong>${data.respuesta}</strong></div>
+      <div><strong>${rechazado ? 'Revisión no aprobada:' : 'Validación exitosa:'}</strong> ${data.respuesta}</div>
       <div class="op-chip-list">${chips}</div>
+      ${accionFaltaFoto}
     `;
   });
 
