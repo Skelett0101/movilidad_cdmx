@@ -1,0 +1,492 @@
+{% extends 'core/panel.html' %}
+{% comment %}
+ingenieria_proyectos/vista/Historial.html · seccion = 'seguimiento'
+Seguimiento e historial de reportes de mantenimiento vial y de flotas.
+{% endcomment %}
+
+{% block contenido_depto %}
+<style>
+  /* Oculta el formulario genérico de notificación de core/panel.html */
+  .contenido-depto+.panel,
+  .panel:has(input[name="accion"][value="enviar"]) {
+    display: none;
+  }
+
+  /* Estilos base compartidos del módulo */
+  .ip {
+    --ip-r: .6rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .ip * {
+    min-width: 0;
+  }
+
+  .ip-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: .9rem;
+  }
+
+  .ip-excl {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .4rem .8rem;
+    border: 2px solid var(--c);
+    border-radius: 999px;
+    font: 600 .78rem var(--f1);
+    letter-spacing: .02em;
+    color: var(--ink);
+    background: var(--panel);
+  }
+
+  .ip-excl i {
+    width: .6rem;
+    height: .6rem;
+    border-radius: 50%;
+    background: var(--c);
+    display: inline-block;
+  }
+
+  .ip-spacer {
+    flex: 1;
+  }
+
+  .ip h2 {
+    font-family: var(--f1);
+  }
+
+  .ip .ip-lead {
+    color: var(--mute);
+    margin: .2rem 0 .9rem;
+  }
+
+  .ip-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin: .35rem 0 .8rem;
+  }
+
+  .ip-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    cursor: pointer;
+    padding: .3rem .65rem;
+    border: 1.5px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--ink);
+    font: 500 .8rem var(--f2);
+  }
+
+  .ip-chip[aria-pressed="true"] {
+    background: var(--c);
+    color: var(--on);
+    border-color: var(--c);
+  }
+
+  .ip-chip small {
+    opacity: .75;
+  }
+
+  .ip-est {
+    padding: .15rem .6rem;
+    border-radius: 999px;
+    font: 700 .72rem var(--f2);
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: #fff;
+  }
+
+  .ip-est.en_proceso {
+    background: #E85A0C;
+  }
+
+  .ip-est.resuelto {
+    background: #0059A6;
+  }
+
+  .ip-est.finalizado {
+    background: #009A44;
+  }
+
+  /* Estilos específicos de seguimiento e historial */
+  .ip-lista {
+    display: grid;
+    gap: .6rem;
+  }
+
+  .ip-rep {
+    padding: .8rem 1rem;
+    border: 2px solid var(--line);
+    border-radius: var(--ip-r);
+    background: var(--panel);
+    border-left: .4rem solid var(--line);
+  }
+
+  .ip-rep[data-estado="en_proceso"] {
+    border-left-color: #E85A0C;
+  }
+
+  .ip-rep[data-estado="resuelto"] {
+    border-left-color: #0059A6;
+  }
+
+  .ip-rep[data-estado="finalizado"] {
+    border-left-color: #009A44;
+  }
+
+  .ip-rep header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .ip-rep strong {
+    font-family: var(--f1);
+    font-size: .88rem;
+  }
+
+  .ip-rep .meta {
+    color: var(--mute);
+    font-size: .82rem;
+  }
+
+  .ip-rep p {
+    margin: .4rem 0 0;
+  }
+
+  .ip-rep[hidden] {
+    display: none;
+  }
+
+  /* Progreso e historial de cada reporte */
+  .ip-pasos {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin: .6rem 0 0;
+    padding: 0;
+  }
+
+  .ip-pasos li {
+    flex: 1 1 6rem;
+    text-align: center;
+    padding: .3rem .4rem;
+    border-radius: .4rem;
+    border: 1.5px solid var(--line);
+    font-size: .76rem;
+    font-weight: 600;
+    color: var(--mute);
+  }
+
+  .ip-pasos li.hecho {
+    border-color: #009A44;
+    color: var(--ink);
+  }
+
+  .ip-pasos li.hecho::before {
+    content: "✓ ";
+  }
+
+  .ip-pasos li.actual {
+    color: #fff;
+    border-color: transparent;
+  }
+
+  .ip-rep[data-estado="en_proceso"] .ip-pasos li.actual {
+    background: #E85A0C;
+  }
+
+  .ip-rep[data-estado="resuelto"] .ip-pasos li.actual {
+    background: #0059A6;
+  }
+
+  .ip-rep[data-estado="finalizado"] .ip-pasos li.actual {
+    background: #009A44;
+  }
+
+  .ip-hist {
+    margin-top: .6rem;
+    border-top: 1px solid var(--line);
+    padding-top: .5rem;
+  }
+
+  .ip-hist summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: .86rem;
+  }
+
+  .ip-linea {
+    list-style: none;
+    margin: .7rem 0 0;
+    padding: 0 0 0 .9rem;
+    border-left: 2px solid var(--line);
+  }
+
+  .ip-linea li {
+    position: relative;
+    margin-bottom: .7rem;
+    padding-left: .7rem;
+  }
+
+  .ip-linea li::before {
+    content: "";
+    position: absolute;
+    left: -1.3rem;
+    top: .3rem;
+    width: .7rem;
+    height: .7rem;
+    border-radius: 50%;
+    background: var(--line);
+    border: 2px solid var(--panel);
+  }
+
+  .ip-linea li.en_proceso::before {
+    background: #E85A0C;
+  }
+
+  .ip-linea li.resuelto::before {
+    background: #0059A6;
+  }
+
+  .ip-linea li.finalizado::before {
+    background: #009A44;
+  }
+
+  .ip-ev {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+  }
+
+  .ip-ev time,
+  .ip-ev small {
+    color: var(--mute);
+    font-size: .8rem;
+  }
+
+  .ip-linea p {
+    margin: .25rem 0 0;
+    font-size: .86rem;
+  }
+
+  /* Menú de secciones */
+  .dmenu {
+    display: flex;
+    gap: .4rem;
+    overflow-x: auto;
+    margin: 0 0 1rem;
+    padding: 0 0 .4rem;
+    border-bottom: 2px solid var(--line);
+    scrollbar-width: thin;
+  }
+
+  .dmenu-item {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    padding: .55rem .95rem;
+    border: 2px solid var(--line);
+    border-radius: .6rem;
+    background: var(--panel);
+    color: var(--ink);
+    font: 600 .86rem var(--f2);
+    text-decoration: none;
+  }
+
+  .dmenu-item:hover {
+    border-color: var(--c);
+  }
+
+  .dmenu-item[aria-current="page"] {
+    background: var(--c);
+    color: var(--on);
+    border-color: var(--c);
+  }
+</style>
+
+<section class="ip">
+
+  <nav class="dmenu" aria-label="Secciones de Ingeniería de Proyectos">
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:panel' %}" {% if not seccion_activa or seccion_activa == 'panel' %}aria-current="page"{% endif %}>Mapa y rutas alternas</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_mtto' %}" {% if seccion_activa == 'mantenimiento' %}aria-current="page"{% endif %}>Reporte de mantenimiento</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_rh' %}" {% if seccion_activa == 'rh' %}aria-current="page"{% endif %}>Reporte de RH</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_trafico' %}" {% if seccion_activa == 'trafico' %}aria-current="page"{% endif %}>Reporte de tráfico</a>
+    <a class="dmenu-item" href="{% url 'ingenieria_proyectos:ingenieria_seguimiento' %}" {% if seccion_activa == 'seguimiento' %}aria-current="page"{% endif %}>Seguimiento e historial</a>
+  </nav>
+
+  <div class="panel">
+    <h2>Seguimiento e historial de reportes</h2>
+    <p class="ip-lead">Estado actual de cada reporte de mantenimiento vial y de flotas, con su historial de movimientos.
+    </p>
+    <div class="ip-chips" id="ip-seg-filtros" role="group" aria-label="Filtrar reportes">
+      <button type="button" class="ip-chip" aria-pressed="true" data-f="todos">Todos</button>
+      <button type="button" class="ip-chip" aria-pressed="false" data-f="vias">Vías</button>
+      <button type="button" class="ip-chip" aria-pressed="false" data-f="flotas">Flotas</button>
+      <button type="button" class="ip-chip" aria-pressed="false" data-f="en_proceso">En proceso <small
+          data-n="en_proceso">0</small></button>
+      <button type="button" class="ip-chip" aria-pressed="false" data-f="resuelto">Resuelto <small
+          data-n="resuelto">0</small></button>
+      <button type="button" class="ip-chip" aria-pressed="false" data-f="finalizado">Finalizado <small
+          data-n="finalizado">0</small></button>
+    </div>
+    <div class="ip-lista" id="ip-lista"></div>
+    <p class="vacio" id="ip-seg-vacio" hidden>Aún no hay reportes de mantenimiento en seguimiento.</p>
+  </div>
+</section>
+
+{% if reportes_mantenimiento %}{{ reportes_mantenimiento|json_script:"ip-reportes-data" }}{% endif %}
+
+<script>
+  (function () {
+    'use strict';
+
+    var $ = function (s, c) { return (c || document).querySelector(s); };
+    var $$ = function (s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); };
+    var DEMO = /[?&]demo=1(&|$)/.test(location.search);
+
+    function leerJSON(id) {
+      var el = document.getElementById(id);
+      if (!el) return null;
+      try { return JSON.parse(el.textContent); } catch (e) { return null; }
+    }
+
+    var ESTADOS = { en_proceso: 'En proceso', resuelto: 'Resuelto', finalizado: 'Finalizado' };
+    var ORDEN = ['en_proceso', 'resuelto', 'finalizado'];
+    var TIPOS = { vias: 'Mantenimiento vial', flotas: 'Mantenimiento de flotas' };
+
+    function estadoNorm(e) {
+      e = String(e || '').toLowerCase().replace(/\s+/g, '_');
+      if (e === 'terminado') return 'finalizado';
+      if (e === 'pendiente') return 'en_proceso';
+      return e;
+    }
+
+    function el(tag, cls, txt) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (txt != null) n.textContent = txt;
+      return n;
+    }
+
+    function crearReporte(r) {
+      var est = estadoNorm(r.estado);
+      var a = el('article', 'ip-rep');
+      a.dataset.id = r.id;
+      a.dataset.tipo = r.tipo || '';
+      a.dataset.estado = est;
+
+      var h = el('header');
+      h.appendChild(el('strong', null, (r.estacion || '') + ' · ' + (r.linea || '')));
+      h.appendChild(el('span', 'ip-est ' + est, ESTADOS[est] || est));
+      a.appendChild(h);
+      a.appendChild(el('span', 'meta', (TIPOS[r.tipo] || r.tipo || 'Reporte') + ' · ' + (r.fecha || '')));
+
+      var idx = ORDEN.indexOf(est);
+      var pasos = el('ol', 'ip-pasos');
+      pasos.setAttribute('aria-label', 'Progreso del reporte');
+      ORDEN.forEach(function (k, i) {
+        var li = el('li', i < idx ? 'hecho' : (i === idx ? 'actual' : ''), ESTADOS[k]);
+        if (i === idx) li.setAttribute('aria-current', 'step');
+        pasos.appendChild(li);
+      });
+      a.appendChild(pasos);
+
+      a.appendChild(el('p', 'ip-motivo', r.motivo || ''));
+      if (r.observaciones) a.appendChild(el('p', 'meta', r.observaciones));
+
+      var hist = r.historial || [];
+      var d = el('details', 'ip-hist');
+      d.appendChild(el('summary', null, 'Historial (' + hist.length + ')'));
+      if (!hist.length) {
+        d.appendChild(el('p', 'meta', 'Sin movimientos registrados.'));
+      } else {
+        var ol = el('ol', 'ip-linea');
+        hist.forEach(function (ev) {
+          var e2 = estadoNorm(ev.estado);
+          var li = el('li', e2);
+          var top = el('div', 'ip-ev');
+          top.appendChild(el('span', 'ip-est ' + e2, ESTADOS[e2] || e2));
+          top.appendChild(el('time', null, ev.fecha || ''));
+          if (ev.usuario) top.appendChild(el('small', null, ev.usuario));
+          li.appendChild(top);
+          if (ev.nota) li.appendChild(el('p', null, ev.nota));
+          ol.appendChild(li);
+        });
+        d.appendChild(ol);
+      }
+      a.appendChild(d);
+      return a;
+    }
+
+    var DEMO_REP = [
+      {
+        id: 'd1', tipo: 'vias', estacion: 'Hidalgo', linea: 'Metro · Línea 2', estado: 'en_proceso',
+        fecha: '2026-12-01 21:40', motivo: 'Falla en el sistema de vías', observaciones: 'Se requiere cierre parcial nocturno.',
+        historial: [
+          { estado: 'en_proceso', fecha: '2026-12-01 21:40', usuario: 'Ingeniería de Proyectos', nota: 'Reporte enviado al departamento de Vías.' },
+          { estado: 'en_proceso', fecha: '2026-12-02 00:15', usuario: 'Vías', nota: 'Cuadrilla en sitio, evaluando daño.' }]
+      },
+      {
+        id: 'd2', tipo: 'flotas', estacion: 'Tasqueña', linea: 'Tren Ligero', estado: 'resuelto',
+        fecha: '2026-11-30 09:10', motivo: 'Falla en puertas de unidad', observaciones: '',
+        historial: [
+          { estado: 'en_proceso', fecha: '2026-11-30 09:10', usuario: 'Ingeniería de Proyectos', nota: 'Reporte enviado a Flotas.' },
+          { estado: 'resuelto', fecha: '2026-12-01 16:30', usuario: 'Flotas', nota: 'Reparación realizada; pendiente de validación.' }]
+      },
+      {
+        id: 'd3', tipo: 'vias', estacion: 'Pantitlán', linea: 'Metro · Línea A', estado: 'finalizado', aviso_leido: false,
+        fecha: '2026-11-27 06:00', motivo: 'Cambio de riel', observaciones: 'Operación normalizada.',
+        historial: [
+          { estado: 'en_proceso', fecha: '2026-11-27 06:00', usuario: 'Ingeniería de Proyectos', nota: 'Reporte enviado a Vías.' },
+          { estado: 'resuelto', fecha: '2026-11-29 18:20', usuario: 'Vías', nota: 'Trabajo concluido.' },
+          { estado: 'finalizado', fecha: '2026-11-30 08:00', usuario: 'Ingeniería de Proyectos', nota: 'Validado y cerrado.' }]
+      }
+    ];
+
+    var REPORTES = leerJSON('ip-reportes-data') || [];
+    if (!REPORTES.length && DEMO) REPORTES = DEMO_REP;
+    REPORTES.forEach(function (r) { $('#ip-lista').appendChild(crearReporte(r)); });
+
+    var filtroSeg = 'todos';
+    function aplicarSeg() {
+      var n = 0;
+      $$('.ip-rep').forEach(function (r) {
+        var ok = filtroSeg === 'todos' || r.dataset.tipo === filtroSeg || r.dataset.estado === filtroSeg;
+        r.hidden = !ok;
+        if (ok) n++;
+      });
+      var v = $('#ip-seg-vacio');
+      v.hidden = n > 0;
+      v.textContent = $$('.ip-rep').length ? 'No hay reportes con este filtro.' : 'Aún no hay reportes de mantenimiento en seguimiento.';
+    }
+    function contarSeg() {
+      ORDEN.forEach(function (k) {
+        var s = $('#ip-seg-filtros small[data-n="' + k + '"]');
+        if (s) s.textContent = $$('.ip-rep[data-estado="' + k + '"]').length;
+      });
+    }
+    $('#ip-seg-filtros').addEventListener('click', function (e) {
+      var b = e.target.closest('.ip-chip');
+      if (!b) return;
+      filtroSeg = b.dataset.f;
+      $$('#ip-seg-filtros .ip-chip').forEach(function (c) { c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); });
+      aplicarSeg();
+    });
+    contarSeg();
+    aplicarSeg();
+  })();
+</script>
+{% endblock %}
