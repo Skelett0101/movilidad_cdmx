@@ -1,0 +1,58 @@
+{% extends 'mant_flota/vista/base_flota.html' %}
+{% block seccion %}
+<h2>Costos y presupuesto</h2>
+
+<div class="kpis">
+  <div class="kpi"><b>${{ totales.refacciones|floatformat:2 }}</b>Refacciones</div>
+  <div class="kpi"><b>${{ totales.mano_obra|floatformat:2 }}</b>Mano de obra</div>
+  <div class="kpi"><b>${{ totales.total|floatformat:2 }}</b>Costo total</div>
+  <div class="kpi"><b>${{ totales.presupuesto|floatformat:2 }}</b>Presupuesto autorizado</div>
+</div>
+
+{% if sin_presupuesto %}
+<p class="meta">{{ sin_presupuesto }} orden(es) sin presupuesto capturado; no entran en la comparación.</p>
+{% endif %}
+
+<div class="tabla-wrap">
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th>Folio</th><th>Unidad</th><th>Estatus</th>
+        <th class="num">Refacciones</th><th class="num">Mano de obra</th><th class="num">Total</th>
+        <th class="num">Presupuesto</th><th class="num">Diferencia</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for f in filas %}
+      <tr>
+        <td><a href="{% url 'mant_flota:orden' f.folio %}">{{ f.folio }}</a></td>
+        <td>{{ f.unidad }}</td>
+        <td><span class="marca est-{{ f.estatus }}">{{ f.estatus_nombre }}</span></td>
+        <td class="num">${{ f.refacciones|floatformat:2 }}</td>
+        <td class="num">${{ f.mano_obra|floatformat:2 }}</td>
+        <td class="num">${{ f.total|floatformat:2 }}</td>
+        <td class="num">{% if f.presupuesto %}${{ f.presupuesto|floatformat:2 }}{% else %}—{% endif %}</td>
+        <td class="num">
+          {% if f.desviacion > 0 %}<span class="vencida">{{ f.diferencia }}</span>
+          {% else %}{{ f.diferencia }}{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="vacio">Todavía no hay órdenes de trabajo con costo.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if filas %}
+    <tfoot>
+      <tr>
+        <th colspan="3">Totales</th>
+        <th class="num">${{ totales.refacciones|floatformat:2 }}</th>
+        <th class="num">${{ totales.mano_obra|floatformat:2 }}</th>
+        <th class="num">${{ totales.total|floatformat:2 }}</th>
+        <th class="num">${{ totales.presupuesto|floatformat:2 }}</th>
+        <th></th>
+      </tr>
+    </tfoot>
+    {% endif %}
+  </table>
+</div>
+{% endblock %}

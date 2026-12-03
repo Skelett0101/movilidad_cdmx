@@ -2,7 +2,9 @@
 de tráfico, tarjetas y notificaciones sin modificar la base de datos."""
 import json
 from decimal import InvalidOperation
+from pathlib import Path
 
+from django.conf import settings
 from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect
@@ -24,6 +26,50 @@ from .modulo_trafico import (
     restablecer_tramo,
     simular_bloqueo_tramo,
 )
+from .recargas import contexto_recargas  # NUEVO: datos de la sección Tarjetas (recargas)
+
+
+def _leer_notificaciones_depto(depto="trafico"):
+    """Lee las notificaciones del buzón JSON de `depto` de forma segura."""
+    try:
+        from core import notificaciones as core_notif  # type: ignore
+
+        if hasattr(core_notif, "leer"):
+            return core_notif.leer(depto)
+    except Exception:
+        pass
+
+    carpeta = Path(settings.BASE_DIR) / "notificaciones" / depto
+    if not carpeta.exists():
+        return []
+    mensajes = []
+    for archivo in sorted(carpeta.glob("*.json"), reverse=True):
+        try:
+            m = json.loads(archivo.read_text(encoding="utf-8"))
+            m.setdefault("archivo", archivo.name)
+            m.setdefault("leida", False)
+            mensajes.append(m)
+        except Exception:
+            continue
+    return mensajes
+
+
+def _marcar_notificacion_leida(depto, archivo):
+    """Marca como leída una notificación JSON del buzón de `depto`."""
+    try:
+        from core import notificaciones as core_notif  # type: ignore
+
+        if hasattr(core_notif, "marcar_leida"):
+            core_notif.marcar_leida(depto, archivo)
+            return
+    except Exception:
+        pass
+
+    ruta = Path(settings.BASE_DIR) / "notificaciones" / depto / Path(archivo).name
+    if ruta.exists():
+        m = json.loads(ruta.read_text(encoding="utf-8"))
+        m["leida"] = True
+        ruta.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _construir_extra(request):
@@ -42,6 +88,8 @@ def _construir_extra(request):
 
     incidencias = [inc for inc in estado.get("incidencias", []) if inc.get("activa")]
     tarjetas = obtener_tarjetas()
+    notificaciones_depto = _leer_notificaciones_depto("trafico")
+    sin_leer = sum(1 for n in notificaciones_depto if not n.get("leida"))
 
     conteo = {c: 0 for c, _, _ in SISTEMAS}
     total_estaciones = 0
@@ -61,6 +109,8 @@ def _construir_extra(request):
         "todos_tramos": todos_tramos,
         "incidencias": incidencias,
         "tarjetas": tarjetas,
+        "notificaciones_depto": notificaciones_depto,
+        "sin_leer": sin_leer,
         "tipos_incidencia": TIPOS_INCIDENCIA,
         "datos": datos_json,
         "total_estaciones": total_estaciones,
@@ -126,12 +176,20 @@ def panel(request):
                     destino_id=request.POST.get("destino_id"),
                 )
                 messages.success(request, f"Se transfirieron ${monto:.2f} de la tarjeta {folio_or} a {folio_dst}.")
+            elif accion == "marcar_leida":
+                archivo = request.POST.get("archivo", "").strip()
+                if archivo:
+                    _marcar_notificacion_leida("trafico", archivo)
+                    messages.success(request, "Notificación marcada como leída.")
         except (InvalidOperation, ValueError) as exc:
             messages.error(request, str(exc))
         url_panel = reverse("trafico_control:panel")
         return redirect(f"{url_panel}?sistema={sistema_actual}")
 
-    return panel_depto(request, "trafico", "trafico_control/vista/panel.html", _construir_extra(request))
+    # NUEVO: se mezclan los datos de recargas con los que ya enviabas al template
+    extra = _construir_extra(request)
+    extra.update(contexto_recargas(request))
+    return panel_depto(request, "trafico", "trafico_control/vista/panel.html", extra)
 
 
 @rol_requerido("trafico")

@@ -6,18 +6,28 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.css">
 <link rel="stylesheet" href="{% static 'trafico_control/trafico.css' %}">
 <style>
-  /* Oculta el banner/panel verde de alerta o mensajes de incidencia activa */
-  .alert,
-  .alert-success,
-  .alert-info,
-  .alert-warning,
-  .alert-danger,
-  [class*="alert-"],
-  .messages,
-  .mensajes,
-  .alerta-incidencia,
-  .banner-incidencia {
-    display: none !important;
+  /* Alerta de Django compacta y concisa */
+  .alerta-concisa {
+    margin: 0 0 12px 0;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    line-height: 1.35;
+    border: 1px solid rgba(22, 163, 74, 0.35);
+    background: rgba(22, 163, 74, 0.1);
+    color: var(--texto, var(--ink, #0f172a));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .alerta-concisa.is-warn {
+    border-color: rgba(217, 119, 6, 0.45);
+    background: rgba(217, 119, 6, 0.12);
+  }
+  .alerta-concisa.is-err {
+    border-color: rgba(220, 38, 38, 0.45);
+    background: rgba(220, 38, 38, 0.12);
   }
 
   /* Evita que la leyenda flotante o controles del mapa pasen por encima del header fijo al hacer scroll */
@@ -251,6 +261,55 @@
     display: none !important;
   }
 
+  /* Bandeja de notificaciones dentro del módulo Notificaciones */
+  .notif-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .notif-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid var(--linea, #cbd5e1);
+    background: var(--papel, rgba(255, 255, 255, 0.03));
+  }
+  .notif-card.no-leida {
+    border-color: var(--c, #0059A6);
+    box-shadow: inset 3px 0 0 var(--c, #0059A6);
+  }
+  .notif-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+    font-size: 0.78rem;
+    opacity: 0.78;
+  }
+  .notif-detalle {
+    margin-top: 8px;
+    font-size: 0.88rem;
+  }
+  .notif-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--c, #0059A6);
+    color: var(--on, #ffffff);
+  }
+  .notif-badge.leida {
+    opacity: 0.65;
+    background: rgba(148, 163, 184, 0.25);
+    color: inherit;
+  }
+
   .agent-log {
     max-height: 210px;
     overflow-y: auto;
@@ -263,7 +322,585 @@
   }
 </style>
 
+<!-- ═══════════════════════════════════════════════════════════════════
+     ESTILOS DE LA SECCIÓN TARJETAS (Recargas de Tarjeta MI)
+     Todo está limitado a .rc-app y las clases llevan prefijo rc-/mq-/tq-/wl-
+     para no chocar con los estilos del tablero de tráfico.
+     Los colores salen de los mismos tokens de trafico.css (--c, --on, --texto,
+     --papel, --fondo, --linea, --suave), así que respetan el tema claro/oscuro.
+     Al final del bloque está el ajuste que iguala tarjetas, botones y pills
+     al diseño del panel de Tráfico.
+     ═══════════════════════════════════════════════════════════════════ -->
+<style>
+  .rc-app {
+    --rc-ink: var(--texto, var(--ink, #0f172a));
+    --rc-panel: var(--papel, var(--panel, #ffffff));
+    --rc-line: var(--linea, var(--line, #cbd5e1));
+    --rc-c: var(--c, #0059A6);
+    --rc-on: var(--on, #ffffff);
+    --rc-muted: var(--suave, color-mix(in srgb, var(--rc-ink) 62%, transparent));
+    --rc-soft: var(--fondo, color-mix(in srgb, var(--rc-ink) 7%, transparent));
+    --rc-c-soft: color-mix(in srgb, var(--rc-c) 12%, transparent);
+    --mi-1: color-mix(in srgb, var(--rc-c) 78%, #ffffff);
+    --mi-2: var(--rc-c);
+    --mi-3: color-mix(in srgb, var(--rc-c) 42%, #000000);
+    --accent: 74 222 128;
+    width: 100%;
+    color: var(--rc-ink);
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+  .rc-app,
+  .rc-app *,
+  .rc-app *::before,
+  .rc-app *::after { box-sizing: border-box; }
+  .rc-app [hidden],
+  .rc-app .hidden { display: none !important; }
+  .rc-app p, .rc-app h2, .rc-app h3, .rc-app dl, .rc-app dd, .rc-app fieldset, .rc-app legend { margin: 0; }
+  .rc-app fieldset { border: 0; padding: 0; min-width: 0; }
+  .rc-app svg { flex: none; }
+  .rc-app button { font: inherit; cursor: pointer; }
+  .rc-app button:disabled { cursor: not-allowed; }
+  .rc-app .rc-sr {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+
+  /* ───────── Encabezado de la sección ───────── */
+  .rc-app .rc-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--rc-c); }
+  .rc-app .rc-h1 { margin-top: 6px; font-size: 1.6rem; font-weight: 800; line-height: 1.15; color: var(--rc-ink); }
+  .rc-app .rc-lead { margin-top: 8px; max-width: 64ch; color: var(--rc-muted); }
+  .rc-app .rc-banner {
+    margin-top: 16px; padding: 10px 14px; border-radius: 10px; font-size: 0.86rem;
+    color: color-mix(in srgb, #dc2626 82%, var(--rc-ink));
+    border: 1px solid rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.08);
+  }
+  .rc-app .rc-form { margin-top: 22px; }
+
+  .rc-app .rc-step { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 0; font-size: 1.1rem; font-weight: 700; color: var(--rc-ink); }
+  .rc-app .rc-step-n {
+    display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%;
+    font-size: 0.8rem; font-weight: 700; background: var(--rc-c); color: var(--rc-on);
+  }
+  .rc-app .rc-box { padding: 20px; border-radius: 14px; border: 1px solid var(--rc-line); background: var(--rc-panel); }
+  .rc-app fieldset[data-rc-lock] { transition: opacity 0.2s ease; }
+  .rc-app fieldset[data-rc-lock]:disabled { opacity: 0.65; }
+
+  /* ───────── 1 · Métodos ───────── */
+  .rc-app .rc-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .rc-app .rc-method { position: relative; }
+  .rc-app .rc-method label {
+    display: flex; flex-direction: column; height: 100%; padding: 16px; cursor: pointer;
+    border-radius: 14px; border: 1px solid var(--rc-line); background: var(--rc-panel);
+    transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .rc-app .rc-method label:hover { transform: translateY(-2px); border-color: var(--rc-c); }
+  .rc-app .rc-method input:checked + label { border-color: var(--rc-c); background: var(--rc-c-soft); box-shadow: 0 0 0 1px var(--rc-c); }
+  .rc-app .rc-method input:focus-visible + label { outline: 2px solid var(--rc-c); outline-offset: 2px; }
+  .rc-app fieldset:disabled .rc-method label { cursor: not-allowed; }
+  .rc-app .rc-method-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--rc-soft); color: var(--rc-c); }
+  .rc-app .rc-method-name { margin-top: 12px; font-size: 1.05rem; font-weight: 700; color: var(--rc-ink); }
+  .rc-app .rc-method-lema { margin-top: 2px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--rc-muted); }
+  .rc-app .rc-method-det { margin-top: 8px; font-size: 0.84rem; color: var(--rc-muted); }
+
+  /* ───────── Columnas ───────── */
+  .rc-app .rc-cols { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 24px; margin-top: 28px; align-items: start; }
+  .rc-app .rc-side { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 96px; }
+
+  /* ───────── 2 · Monto ───────── */
+  .rc-app .rc-label { display: block; text-align: center; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--rc-muted); }
+  .rc-app .rc-amount-row { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .rc-app .wl-amount { flex: 1; display: flex; align-items: flex-start; justify-content: center; gap: 0.2rem; min-width: 0; }
+  .rc-app .wl-cur { margin-top: 0.65rem; font-size: 1.75rem; line-height: 1; color: var(--rc-muted); }
+  .rc-app .wl-input {
+    width: 3.4ch; min-width: 0; padding: 0; margin: 0; border: 0; outline: 0; border-radius: 0; box-shadow: none;
+    background: transparent; font: inherit; font-size: 4.25rem; font-weight: 700; line-height: 1; text-align: left;
+    font-variant-numeric: lining-nums tabular-nums; color: var(--rc-ink); caret-color: var(--rc-c);
+  }
+  .rc-app .wl-input[aria-invalid="true"] { color: #dc2626; }
+  .rc-app .wl-step {
+    flex-shrink: 0; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0;
+    border-radius: 9999px; font-size: 1.4rem; line-height: 1; color: var(--rc-ink);
+    background: var(--rc-soft); border: 1px solid var(--rc-line);
+    transition: background-color 0.2s ease, transform 0.1s ease, border-color 0.2s ease;
+  }
+  .rc-app .wl-step:hover:not(:disabled) { border-color: var(--rc-c); }
+  .rc-app .wl-step:active:not(:disabled) { transform: scale(0.93); }
+  .rc-app .wl-step:disabled { opacity: 0.4; }
+  .rc-app .rc-hint { margin-top: 12px; min-height: 2.5rem; text-align: center; font-size: 0.78rem; line-height: 1.35; color: var(--rc-muted); }
+  .rc-app .rc-hint.is-error { color: #dc2626; }
+  .rc-app .rc-pills { margin-top: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .rc-app .wl-pill {
+    padding: 0.5rem 1rem; border-radius: 9999px; font-size: 0.875rem; font-weight: 600;
+    color: var(--rc-ink); background: var(--rc-soft); border: 1px solid var(--rc-line);
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
+  .rc-app .wl-pill:hover:not(:disabled) { border-color: var(--rc-c); }
+  .rc-app .wl-pill[aria-pressed="true"] { border-color: var(--rc-c); background: var(--rc-c-soft); color: var(--rc-c); }
+  .rc-app .wl-pill:disabled { opacity: 0.4; }
+  .rc-app .wl-go {
+    display: inline-flex; width: 100%; height: 3rem; margin-top: 24px; align-items: center; justify-content: center; gap: 0.5rem;
+    border: 1px solid var(--rc-c); border-radius: 10px; font-size: 0.95rem; font-weight: 600;
+    color: var(--rc-on); background: var(--rc-c);
+    transition: filter 0.2s ease, opacity 0.2s ease, transform 0.1s ease;
+  }
+  .rc-app .wl-go:hover:not(:disabled) { filter: brightness(1.1); }
+  .rc-app .wl-go:active:not(:disabled) { transform: scale(0.99); }
+  .rc-app .wl-go:disabled { opacity: 0.45; }
+  .rc-app .rc-nota { margin-top: 12px; text-align: center; font-size: 11px; line-height: 1.35; color: var(--rc-muted); }
+  .rc-app .rc-lleno { color: var(--rc-muted); }
+
+  /* Saldo de la Tarjeta MI */
+  .rc-app .rc-saldo-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .rc-app .rc-saldo-top .rc-label { text-align: left; }
+  .rc-app .rc-saldo-num { margin-top: 12px; font-size: 3rem; font-weight: 800; line-height: 1; color: var(--rc-ink); }
+  .rc-app .rc-num { display: inline-block; }
+  .rc-app .rc-num.num-flash { animation: rcNumFlash 1.4s ease both; }
+  .rc-app .rc-badge-up { display: inline-flex; padding: 0.125rem 0.625rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; color: #15803d; background: rgba(74, 222, 128, 0.18); }
+  .rc-app .rc-badge-up.is-on { animation: rcPop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+  .rc-app .rc-meter { margin-top: 20px; height: 6px; overflow: hidden; border-radius: 9999px; background: var(--rc-soft); }
+  .rc-app .rc-meter-fill { height: 100%; border-radius: 9999px; background: var(--rc-c); transition: width 0.7s ease; }
+  .rc-app .rc-saldo-foot { margin-top: 12px; display: flex; justify-content: space-between; gap: 8px; font-size: 0.76rem; color: var(--rc-muted); }
+
+  /* ───────── 3 · Escenario ───────── */
+  .rc-app .rc-stage-wrap { position: relative; overflow: hidden; padding: 40px 16px; border-radius: 16px; border: 1px solid var(--rc-line); background: var(--rc-panel); }
+  .rc-app .rc-stage-wrap::before {
+    content: ""; position: absolute; left: 50%; top: 33%; width: 420px; height: 420px; transform: translate(-50%, -50%);
+    border-radius: 50%; background: color-mix(in srgb, var(--rc-c) 14%, transparent); filter: blur(90px); pointer-events: none;
+  }
+  .rc-app .rc-stage-in { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 560px; }
+  .rc-app .rc-stages { width: 100%; }
+  .rc-app .rc-stage { position: relative; isolation: isolate; width: 100%; margin: 0 auto; }
+  .rc-app .rc-foot { margin-top: 24px; text-align: center; font-size: 0.75rem; color: var(--rc-muted); }
+  .rc-app .rc-actions { margin-top: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+  .rc-app .wl-again {
+    display: inline-flex; align-items: center; gap: 0.5rem; padding: 0 1.25rem; height: 2.75rem;
+    border: 1px solid var(--rc-c); border-radius: 10px; font-size: 0.875rem; font-weight: 600;
+    color: var(--rc-on); background: var(--rc-c); transition: filter 0.2s ease;
+  }
+  .rc-app .wl-again:hover { filter: brightness(1.1); }
+  .rc-app .rc-link-btn {
+    display: inline-flex; align-items: center; justify-content: center; height: 2.75rem; padding: 0 1.25rem;
+    border-radius: 10px; border: 1px solid var(--rc-line); background: var(--rc-panel);
+    color: var(--rc-ink); font-size: 0.875rem; font-weight: 600; text-decoration: none;
+    transition: border-color 0.2s ease;
+  }
+  .rc-app .rc-link-btn:hover { border-color: var(--rc-c); }
+
+  /* Escenas controladas por recarga.js: solo una visible a la vez */
+  .rc-app .rc-scene {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 0 24px; text-align: center;
+    opacity: 0; visibility: hidden; transform: translateY(8px); pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s linear 0.3s;
+  }
+  .rc-app .rc-scene.is-on {
+    opacity: 1; visibility: visible; transform: none; pointer-events: auto;
+    transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s;
+  }
+  .rc-app .rc-circle { stroke-dasharray: 227; --len: 227; }
+  .rc-app .rc-check { stroke-dasharray: 60; --len: 60; }
+  .rc-app .rc-scene.is-on .rc-badge,
+  .rc-app .wl-okblock.is-on .rc-badge { animation: rcPop 0.65s cubic-bezier(0.2, 1.5, 0.4, 1) 0.05s both; }
+  .rc-app .rc-scene.is-on .rc-circle,
+  .rc-app .wl-okblock.is-on .rc-circle { animation: rcDraw 0.7s ease-out 0.1s both; }
+  .rc-app .rc-scene.is-on .rc-check,
+  .rc-app .wl-okblock.is-on .rc-check { animation: rcDraw 0.45s ease-out 0.65s both; }
+  .rc-app .rc-scene.is-on .rc-s1 { animation: rcRise 0.5s ease 0.55s both; }
+  .rc-app .rc-scene.is-on .rc-s2 { animation: rcRise 0.5s ease 0.8s both; }
+  .rc-app .rc-scene.is-on .rc-s3 { animation: rcRise 0.5s ease 1.35s both; }
+  .rc-app .rc-status { transition: opacity 0.22s ease, transform 0.22s ease; }
+  .rc-app .rc-status.is-out { opacity: 0; transform: translateY(-4px); }
+
+  /* ───────── Máquina ───────── */
+  .rc-app .mq-kiosk {
+    position: relative; padding: 20px 20px 24px; border-radius: 2rem;
+    background: linear-gradient(160deg, #20252f 0%, #12151c 55%, #0d1016 100%);
+    box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  }
+  .rc-app .mq-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding: 0 4px; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: #64748b; }
+  .rc-app .mq-svc { display: flex; align-items: center; gap: 6px; }
+  .rc-app .mq-svc i { display: block; width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
+  .rc-app .mq-screen {
+    position: relative; height: 250px; overflow: hidden; border-radius: 16px;
+    background: radial-gradient(120% 90% at 50% 0%, #162033 0%, #0a0f18 70%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 20px 40px -20px rgba(120, 170, 255, 0.18);
+  }
+  .rc-app .mq-eyebrow { font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase; color: rgba(186, 230, 253, 0.8); }
+  .rc-app .mq-big { margin-top: 12px; font-size: 3.75rem; font-weight: 800; line-height: 1; color: #fff; }
+  .rc-app .mq-help { margin-top: 12px; font-size: 0.75rem; color: #94a3b8; }
+  .rc-app .mq-radar { position: relative; display: grid; place-items: center; width: 96px; height: 96px; }
+  .rc-app .mq-ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(125, 211, 252, 0.6); animation: rcRing 1.7s ease-out infinite; }
+  .rc-app .mq-ring-2 { animation-delay: 0.55s; }
+  .rc-app .mq-ring-3 { animation-delay: 1.1s; }
+  .rc-app .mq-pulse { color: #bae6fd; animation: rcPulse 1.5s ease-in-out infinite; }
+  .rc-app .mq-h { margin-top: 20px; font-size: 27px; font-weight: 800; line-height: 1; color: #fff; }
+  .rc-app .mq-sub { margin-top: 8px; font-size: 0.875rem; color: #94a3b8; }
+  .rc-app .mq-sub b { font-weight: 600; color: #fff; }
+  .rc-app .mq-track { margin-top: 24px; height: 6px; width: 100%; overflow: hidden; border-radius: 9999px; background: rgba(255, 255, 255, 0.1); }
+  .rc-app .rc-fill { height: 100%; border-radius: 9999px; background: #34d399; transform-origin: left; transform: scaleX(0); }
+  .rc-app .mq-note { margin-top: 12px; font-size: 0.75rem; color: #64748b; }
+  .rc-app .rc-s1 { margin-top: 16px; font-size: 28px; font-weight: 800; line-height: 1; color: #fff; }
+  .rc-app .rc-s2 { margin-top: 8px; font-size: 0.875rem; color: #cbd5e1; }
+  .rc-app .rc-s3 { margin-top: 12px; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(110, 231, 183, 0.8); }
+  .rc-app .rc-screenflash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .rc-app .rc-screenflash.is-on { animation: rcScreenFlash 0.6s ease-out forwards; }
+  .rc-app .mq-reader {
+    position: relative; display: grid; place-items: center; width: 200px; height: 88px; margin: 24px auto 0; border-radius: 16px;
+    background: linear-gradient(180deg, #0c0f15, #151922);
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .rc-app .mq-reader > svg { color: #475569; }
+  .rc-app .rc-flash { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 2px solid #6ee7b7; opacity: 0; }
+  .rc-app .rc-flash.is-on { animation: rcFlash 0.9s ease-out forwards; }
+  .rc-app .rc-led { position: absolute; right: 12px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: #475569; transition: background 0.25s ease, box-shadow 0.25s ease; }
+  .rc-app .rc-led.is-on { background: #4ade80; box-shadow: 0 0 14px 3px rgba(74, 222, 128, 0.75); }
+  .rc-app .rc-card {
+    position: absolute; bottom: 19px; left: 50%; width: 156px; height: 98px; margin-left: -78px; padding: 12px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--mi-1), var(--mi-2) 50%, var(--mi-3));
+    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+    transition: transform 1s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.5s ease; will-change: transform;
+  }
+  .rc-app .rc-card[data-pos="away"] { opacity: 0; transform: translate(170px, 90px) rotate(26deg); }
+  .rc-app .rc-card[data-pos="near"] { opacity: 1; transform: translate(0, -4px); }
+  .rc-app .rc-card[data-pos="tap"] { opacity: 1; transform: translate(0, 7px) scale(0.97); transition-duration: 0.25s; }
+  .rc-app .rc-card[data-pos="rest"] { opacity: 1; transform: none; transition-duration: 0.25s; }
+  .rc-app .rc-card[data-pos="out"] { opacity: 0; transform: translate(170px, 50px) rotate(16deg); }
+  .rc-app .mi-chip { display: block; width: 28px; height: 20px; border-radius: 4px; background: linear-gradient(135deg, #f0d99a, #d9b45b); }
+  .rc-app .mi-logo { position: absolute; bottom: 10px; left: 12px; font-size: 20px; font-weight: 800; color: #fff; }
+  .rc-app .mi-sub { position: absolute; bottom: 12px; right: 12px; font-size: 7px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
+
+  /* ───────── Taquilla ───────── */
+  .rc-app .tq-booth {
+    padding: 20px; border-radius: 2rem; background: linear-gradient(180deg, #1a1f2b 0%, #10131b 100%);
+    box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  }
+  .rc-app .tq-title { text-align: center; }
+  .rc-app .tq-title b { display: block; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.38em; color: #f0d99a; }
+  .rc-app .tq-title span { display: block; margin-top: 4px; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: #64748b; }
+  .rc-app .tq-glass {
+    position: relative; height: 190px; margin-top: 16px; overflow: hidden; border-radius: 16px;
+    background: linear-gradient(115deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 38%), linear-gradient(180deg, #1f2b3f 0%, #121a29 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 -30px 40px -30px rgba(0, 0, 0, 0.6);
+  }
+  .rc-app .tq-clerk { position: absolute; bottom: 0; left: 0; right: 0; width: 220px; height: 150px; margin: 0 auto; animation: rcBreath 4.5s ease-in-out infinite; }
+  .rc-app .tq-lcd { position: absolute; top: 12px; padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+  .rc-app .tq-lcd-r { right: 12px; text-align: right; background: rgba(0, 0, 0, 0.65); }
+  .rc-app .tq-lcd-l { left: 12px; background: rgba(0, 0, 0, 0.45); }
+  .rc-app .tq-lcd small { display: block; font-size: 8.5px; letter-spacing: 0.2em; text-transform: uppercase; }
+  .rc-app .tq-lcd-r small { color: rgba(110, 231, 183, 0.7); }
+  .rc-app .tq-lcd-l small { color: #94a3b8; }
+  .rc-app .tq-lcd p { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.25rem; line-height: 1.2; }
+  .rc-app .tq-lcd-r p { color: #6ee7b7; }
+  .rc-app .tq-lcd-l p { color: #fff; }
+  .rc-app .tq-counter {
+    position: relative; z-index: 10; margin-top: -4px; padding: 12px 16px 16px; border-radius: 0 0 16px 16px;
+    background: linear-gradient(180deg, #3a4150 0%, #232834 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 10px 20px -10px rgba(0, 0, 0, 0.8);
+  }
+  .rc-app .tq-tray {
+    position: relative; display: flex; align-items: flex-end; justify-content: center; height: 72px; padding-bottom: 10px; border-radius: 12px;
+    background: linear-gradient(180deg, #0a0c11, #151922);
+    box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  .rc-app .tq-tray.is-on { animation: rcTrayGlow 1.1s ease-out; }
+  .rc-app .tq-tray-in { position: relative; z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+  .rc-app .tq-lower { position: relative; height: 250px; margin-top: 20px; }
+  .rc-app .tq-status { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 0.875rem; color: #94a3b8; }
+  .rc-app .rc-piece { flex: none; animation: rcDrop 0.8s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
+  .rc-app .rc-piece + .rc-piece { margin-left: var(--ov, -8px); }
+  .rc-app .rc-piece.is-scoop { animation: rcScoop 0.6s ease-in forwards; }
+  .rc-app .tq-bill {
+    position: relative; width: 68px; height: 32px; border-radius: 6px; display: grid; place-items: center;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.95);
+    background: linear-gradient(135deg, var(--b1), var(--b2));
+    box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  }
+  .rc-app .tq-bill::before { content: ""; position: absolute; inset: 3px; border-radius: 4px; border: 1px dashed rgba(255, 255, 255, 0.35); }
+  .rc-app .tq-coin {
+    width: 38px; height: 38px; border-radius: 9999px; display: grid; place-items: center;
+    font-size: 13px; font-weight: 800; color: #1b1f2a;
+    background: radial-gradient(circle, var(--ci) 0 54%, var(--co) 56% 100%);
+    box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 0 -3px 5px rgba(0, 0, 0, 0.18);
+  }
+  .rc-app .v-20 { --b1: #60a5fa; --b2: #1d4ed8; }
+  .rc-app .v-50 { --b1: #f472b6; --b2: #be185d; }
+  .rc-app .v-100 { --b1: #f87171; --b2: #b91c1c; }
+  .rc-app .v-200 { --b1: #4ade80; --b2: #15803d; }
+  .rc-app .v-500 { --b1: #c9935f; --b2: #7a4a1e; }
+  .rc-app .v-10 { --ci: #e4e7ee; --co: #d9b45b; }
+  .rc-app .v-5 { --ci: #d9b45b; --co: #e4e7ee; }
+  .rc-app .v-2 { --ci: #d3d8e0; --co: #a9b0bd; }
+  .rc-app .v-1 { --ci: #dde1e8; --co: #b6bcc8; }
+  .rc-app .rc-ticket { position: absolute; left: 0; right: 0; top: 36px; width: 236px; margin: 0 auto; opacity: 0; visibility: hidden; }
+  .rc-app .rc-ticket.is-on { visibility: visible; animation: rcTicket 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .rc-app .tq-paper { position: relative; padding: 12px 16px 16px; border-radius: 6px; background: #f4efe3; color: #1e293b; box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5); }
+  .rc-app .tq-paper-t { text-align: center; font-size: 9px; font-weight: 700; letter-spacing: 0.3em; text-transform: uppercase; color: #64748b; }
+  .rc-app .tq-dash { margin: 8px 0; border-top: 1px dashed rgba(100, 116, 139, 0.7); }
+  .rc-app .tq-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 11px; }
+  .rc-app .tq-row span:first-child { color: #64748b; }
+  .rc-app .tq-row span:last-child { text-align: right; font-weight: 600; }
+  .rc-app .tq-total { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(100, 116, 139, 0.7); }
+  .rc-app .tq-total span:first-child { font-size: 11px; color: #64748b; }
+  .rc-app .tq-total span:last-child { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.25rem; font-weight: 700; }
+  .rc-app .tq-stamp-wrap { margin-top: 12px; text-align: center; }
+  .rc-app .rc-stamp { display: inline-block; padding: 2px 12px; border-radius: 4px; border: 2px solid #059669; font-size: 11px; font-weight: 800; letter-spacing: 0.2em; color: #047857; opacity: 0; }
+  .rc-app .rc-ticket.is-on .rc-stamp { animation: rcStamp 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 1.1s both; }
+
+  /* ───────── Tarjeta bancaria · pila estilo cartera ───────── */
+  .rc-app .wl-stage { position: relative; width: 100%; height: 548px; }
+  .rc-app .wl-card {
+    position: absolute; left: 50%; top: 0; width: 280px; height: 176px; margin-left: -140px; padding: 18px;
+    border-radius: 1.35rem; overflow: hidden; transition: transform 0.95s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform;
+  }
+  .rc-app .wl-mi {
+    z-index: 1;
+    background: radial-gradient(120% 120% at 0% 0%, rgba(255, 255, 255, 0.18), transparent 45%), linear-gradient(135deg, var(--mi-1) 0%, var(--mi-2) 55%, var(--mi-3) 100%);
+    box-shadow: 0 30px 60px -30px color-mix(in srgb, var(--rc-c) 70%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+  .rc-app .wl-bank { z-index: 2; }
+  .rc-app .cd-card {
+    background: radial-gradient(120% 120% at 0% 0%, rgba(255, 255, 255, 0.16), transparent 45%), linear-gradient(135deg, #2a3042 0%, #171b27 55%, #0e1119 100%);
+    box-shadow: 0 40px 80px -35px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  }
+  .rc-app .wl-stage[data-state="idle"] .wl-mi { transform: translateY(34px) scale(0.93); }
+  .rc-app .wl-stage[data-state="idle"] .wl-bank { transform: translateY(96px); }
+  .rc-app .wl-stage:not([data-state="idle"]) .wl-mi { transform: translateY(296px); }
+  .rc-app .wl-stage:not([data-state="idle"]) .wl-bank { transform: translateY(0); }
+  .rc-app .wl-mi.is-pulse { animation: rcOkRing 0.9s ease-out; }
+  .rc-app .wl-row { position: relative; display: flex; align-items: flex-start; justify-content: space-between; }
+  .rc-app .wl-row-mid { margin-top: 12px; align-items: center; }
+  .rc-app .wl-mi .mi-chip { width: 36px; height: 24px; border-radius: 5px; }
+  .rc-app .wl-mi-saldo { text-align: right; line-height: 1; }
+  .rc-app .wl-mi-saldo small { display: block; font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
+  .rc-app .wl-mi-saldo b { display: block; margin-top: 4px; font-size: 26px; font-weight: 800; color: #fff; }
+  .rc-app .wl-mi .mi-logo { bottom: 16px; left: 18px; font-size: 24px; }
+  .rc-app .wl-mi .mi-sub { bottom: 18px; right: 18px; font-size: 8px; letter-spacing: 0.2em; }
+  .rc-app .wl-bank-name { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; font-weight: 600; letter-spacing: 0.02em; color: #fff; }
+  .rc-app .wl-bank-name svg { color: #7dd3fc; }
+  .rc-app .wl-bank-type { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
+  .rc-app .cd-chip {
+    display: block; width: 40px; height: 28px; border-radius: 6px;
+    background:
+      linear-gradient(90deg, transparent 32%, rgba(0, 0, 0, 0.22) 33% 35%, transparent 36% 64%, rgba(0, 0, 0, 0.22) 65% 67%, transparent 68%),
+      linear-gradient(180deg, transparent 32%, rgba(0, 0, 0, 0.22) 33% 35%, transparent 36% 64%, rgba(0, 0, 0, 0.22) 65% 67%, transparent 68%),
+      linear-gradient(135deg, #f0d99a, #b98f35);
+  }
+  .rc-app .wl-bank-num { position: absolute; left: 18px; right: 18px; bottom: 42px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; letter-spacing: 0.2em; color: rgba(255, 255, 255, 0.85); }
+  .rc-app .wl-bank-foot { position: absolute; left: 18px; right: 18px; bottom: 16px; display: flex; align-items: flex-end; justify-content: space-between; font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
+  .rc-app .wl-shine { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%); transform: translateX(-120%); }
+  .rc-app .wl-shine.is-on { animation: rcShine 1s ease-in-out forwards; }
+  .rc-app .wl-ident {
+    position: absolute; left: 18px; top: 88px; display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.55rem;
+    border-radius: 9999px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: #bbf7d0; background: rgba(74, 222, 128, 0.16); border: 1px solid rgba(74, 222, 128, 0.4);
+    opacity: 0; transform: scale(0.8); transition: opacity 0.3s ease, transform 0.3s cubic-bezier(0.2, 1.5, 0.4, 1);
+  }
+  .rc-app .wl-ident.is-on { opacity: 1; transform: none; }
+  .rc-app .wl-summary { position: absolute; left: 50%; top: 296px; width: 280px; margin-left: -140px; transition: opacity 0.3s ease, transform 0.3s ease; }
+  .rc-app .wl-summary.is-out { opacity: 0; transform: translateY(6px); pointer-events: none; }
+  .rc-app .wl-srow { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--rc-line); font-size: 0.875rem; }
+  .rc-app .wl-srow:last-child { border-bottom: 0; }
+  .rc-app .wl-srow dt { color: var(--rc-muted); }
+  .rc-app .wl-srow dd { text-align: right; color: var(--rc-ink); }
+  .rc-app .wl-srow dd.wl-strong { font-weight: 700; }
+  .rc-app .wl-lane { position: absolute; left: 50%; top: 176px; z-index: 3; width: 280px; height: 120px; margin-left: -140px; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+  .rc-app .wl-stage[data-lane="on"] .wl-lane { opacity: 1; }
+  .rc-app .wl-rail { position: absolute; left: 0; top: 0; bottom: 0; width: 72px; }
+  .rc-app .wl-rail-line {
+    position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+    background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--rc-ink) 28%, transparent) 0 4px, transparent 4px 10px);
+  }
+  .rc-app .wl-token {
+    position: absolute; top: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 9999px;
+    font-style: normal; font-size: 12px; font-weight: 800; color: #1b1f2a;
+    background: radial-gradient(circle, #f0d99a 0 54%, #d9b45b 56% 100%);
+    box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.8), 0 0 12px rgba(217, 180, 91, 0.5); opacity: 0;
+  }
+  .rc-app .wl-block {
+    position: absolute; left: 84px; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+  }
+  .rc-app .wl-block.is-on { opacity: 1; visibility: visible; transition: opacity 0.3s ease, visibility 0s; }
+  .rc-app .wl-okblock { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.75rem; }
+  .rc-app .wl-okblock b { font-size: 1.5rem; font-weight: 800; line-height: 1; color: #16a34a; }
+  .rc-app .wl-lbl { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--rc-muted); }
+  .rc-app .wl-amt { margin-top: 4px; font-size: 30px; font-weight: 800; line-height: 1; color: var(--rc-ink); }
+  .rc-app .wl-prow { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+  .rc-app .wl-pct { width: 36px; text-align: right; font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--rc-muted); }
+  .rc-app .wl-track { flex: 1; height: 6px; border-radius: 9999px; background: var(--rc-soft); overflow: hidden; }
+  .rc-app .wl-fill { height: 100%; border-radius: 9999px; background: linear-gradient(90deg, #4ade80, #86efac); transform-origin: left; transform: scaleX(0); }
+  .rc-app .wl-status { position: absolute; left: 0; right: 0; top: 490px; text-align: center; }
+  .rc-app .wl-title { font-size: 26px; font-weight: 800; line-height: 1.15; color: var(--rc-ink); }
+  .rc-app .wl-subt { margin-top: 4px; font-size: 0.875rem; color: var(--rc-muted); }
+
+  /* ───────── Movimientos (también recibe el HTML que devuelve el servidor) ───────── */
+  .rc-app .rc-mov-box { margin-top: 28px; padding: 24px; }
+  .rc-app .rc-mov-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .rc-app .rc-mov-head h3 { font-size: 1.1rem; font-weight: 700; color: var(--rc-ink); }
+  .rc-app .rc-mov-head a { font-size: 0.85rem; font-weight: 600; color: var(--rc-c); text-decoration: none; }
+  .rc-app .rc-mov-head a:hover { text-decoration: underline; }
+  .rc-app [data-movs] .mov { margin-top: 20px; display: flex; align-items: center; gap: 16px; padding-top: 20px; border-top: 1px solid var(--rc-line); }
+  .rc-app [data-movs] .mov:first-child { padding-top: 0; border-top: 0; }
+  .rc-app [data-movs] .mov > span {
+    display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px;
+    font-size: 1.25rem; font-weight: 700; color: rgb(var(--accent));
+    background: rgb(var(--accent) / 0.15); box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.3);
+  }
+  .rc-app [data-movs] .min-w-0 { min-width: 0; flex: 1; }
+  .rc-app [data-movs] .text-right { text-align: right; }
+  .rc-app [data-movs] p { margin: 0; }
+  .rc-app [data-movs] .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rc-app [data-movs] .text-sm { font-size: 0.875rem; }
+  .rc-app [data-movs] .text-white { color: var(--rc-ink); }
+  .rc-app [data-movs] .text-xs { margin-top: 2px; font-size: 0.75rem; color: var(--rc-muted); }
+  .rc-app [data-movs] .font-display { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+  .rc-app [data-movs] .text-emerald-300 { color: #16a34a; }
+  .rc-app [data-movs] .text-rose-300 { color: #dc2626; }
+  .rc-app [data-movs] > p { margin: 16px 0 0; font-size: 0.875rem; color: var(--rc-muted); }
+  .rc-app [data-movs] > a {
+    display: inline-flex; margin-top: 20px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--rc-line);
+    font-size: 0.875rem; color: var(--rc-ink); text-decoration: none;
+  }
+  .rc-app [data-movs] > a:hover { border-color: var(--rc-c); }
+  .rc-app .mov-new { border-radius: 0.75rem; animation: rcMovNew 2.6s ease both; }
+
+  @media (max-width: 980px) {
+    .rc-app .rc-cols { grid-template-columns: minmax(0, 1fr); }
+    .rc-app .rc-side { position: static; }
+  }
+  @media (max-width: 700px) {
+    .rc-app .rc-methods { grid-template-columns: minmax(0, 1fr); }
+    .rc-app .rc-stage-wrap { padding: 28px 8px; }
+  }
+
+  @keyframes rcRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes rcPop { 0% { opacity: 0; transform: scale(0.55); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes rcDraw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+  @keyframes rcRing { 0% { transform: scale(0.45); opacity: 0.75; } 100% { transform: scale(1.55); opacity: 0; } }
+  @keyframes rcPulse { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+  @keyframes rcFlash { 0% { opacity: 0.9; transform: scale(0.6); } 100% { opacity: 0; transform: scale(2.2); } }
+  @keyframes rcScreenFlash { 0% { opacity: 0.35; } 100% { opacity: 0; } }
+  @keyframes rcBreath { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+  @keyframes rcTrayGlow { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7); } 100% { box-shadow: 0 0 0 26px rgba(74, 222, 128, 0); } }
+  @keyframes rcDrop {
+    0% { opacity: 0; transform: translateY(-230px) rotate(var(--r0)); }
+    14% { opacity: 1; }
+    56% { transform: translateY(0) rotate(var(--r1)); }
+    74% { transform: translateY(-10px) rotate(var(--r1)); }
+    100% { opacity: 1; transform: translateY(0) rotate(var(--r1)); }
+  }
+  @keyframes rcScoop {
+    from { opacity: 1; transform: translateY(0) rotate(var(--r1)); }
+    to { opacity: 0; transform: translateY(44px) rotate(var(--r1)) scale(0.8); }
+  }
+  @keyframes rcTicket {
+    0% { opacity: 0; transform: translateY(-46px) scaleY(0.55); transform-origin: top; }
+    100% { opacity: 1; transform: none; transform-origin: top; }
+  }
+  @keyframes rcStamp { 0% { opacity: 0; transform: scale(2.4) rotate(-20deg); } 100% { opacity: 1; transform: scale(1) rotate(-8deg); } }
+  @keyframes rcOkRing { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.65); } 100% { box-shadow: 0 0 0 34px rgba(74, 222, 128, 0); } }
+  @keyframes rcShine { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
+  @keyframes rcNumFlash {
+    0% { color: var(--rc-ink); transform: scale(1); }
+    35% { color: #16a34a; transform: scale(1.06); }
+    100% { color: var(--rc-ink); transform: scale(1); }
+  }
+  @keyframes rcMovNew {
+    0% { background: rgba(74, 222, 128, 0.18); box-shadow: 0 0 0 8px rgba(74, 222, 128, 0.18); }
+    100% { background: transparent; box-shadow: 0 0 0 8px transparent; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rc-app .rc-stage,
+    .rc-app .rc-stage *,
+    .rc-app .rc-num, .rc-app .rc-badge-up, .rc-app .mov-new, .rc-app .wl-token {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+    }
+    .rc-app .rc-scene, .rc-app .rc-card, .rc-app .rc-status, .rc-app .rc-led, .rc-app .wl-card,
+    .rc-app .wl-block, .rc-app .wl-lane, .rc-app .wl-summary, .rc-app .wl-ident {
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+    }
+  }
+
+  /* ═══ Ajuste al diseño de trafico.css (mismas tarjetas, radios, botones y pills del panel de Tráfico) ═══ */
+  .rc-app { font-size: 0.86rem; line-height: 1.4; }
+  .rc-app .rc-eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; color: var(--rc-muted); }
+  .rc-app .rc-h1 { margin-top: 2px; font-size: 1rem; font-weight: 700; }
+  .rc-app .rc-lead { margin-top: 4px; max-width: none; font-size: 0.8rem; color: var(--rc-muted); }
+  .rc-app .rc-banner { margin-top: 12px; padding: 8px 10px; border-radius: 8px; font-size: 0.82rem; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; }
+  .rc-app .rc-form { margin-top: 14px; }
+  .rc-app .rc-sec { margin-top: 0 !important; }
+
+  /* Tarjetas / paneles = .mapa-panel, .side-panel, .catalogo-card */
+  .rc-app .rc-box { padding: 14px; border-radius: 12px; border: 1px solid var(--rc-line); background: var(--rc-panel); }
+  .rc-app .rc-stage-wrap { padding: 28px 14px; border-radius: 12px; }
+  .rc-app .rc-cols { gap: 18px; margin-top: 18px; }
+  .rc-app .rc-side { gap: 14px; }
+
+  /* Pasos */
+  .rc-app .rc-step { margin-bottom: 10px; gap: 8px; font-size: 0.95rem; font-weight: 700; }
+  .rc-app .rc-step-n { width: 24px; height: 24px; font-size: 0.74rem; }
+
+  /* Métodos = .mod-btn / .f-btn .activo */
+  .rc-app .rc-methods { gap: 10px; }
+  .rc-app .rc-method label { padding: 12px; border-radius: 10px; }
+  .rc-app .rc-method label:hover { transform: none; border-color: var(--rc-c); }
+  .rc-app .rc-method-ico { width: 34px; height: 34px; border-radius: 8px; background: var(--rc-soft); color: var(--rc-c); }
+  .rc-app .rc-method-name { margin-top: 10px; font-size: 0.92rem; font-weight: 700; }
+  .rc-app .rc-method-lema { font-size: 0.68rem; letter-spacing: 0.06em; }
+  .rc-app .rc-method-det { margin-top: 6px; font-size: 0.78rem; }
+  .rc-app .rc-method input:checked + label { background: var(--rc-c); border-color: var(--rc-c); box-shadow: none; color: var(--rc-on); }
+  .rc-app .rc-method input:checked + label .rc-method-name,
+  .rc-app .rc-method input:checked + label .rc-method-lema,
+  .rc-app .rc-method input:checked + label .rc-method-det { color: var(--rc-on); }
+  .rc-app .rc-method input:checked + label .rc-method-ico { background: rgba(255, 255, 255, 0.2); color: var(--rc-on); }
+
+  /* Etiquetas = .side-label */
+  .rc-app .rc-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; color: var(--rc-muted); }
+
+  /* Monto */
+  .rc-app .wl-step { width: 2.4rem; height: 2.4rem; font-size: 1.2rem; background: var(--rc-soft); border-radius: 8px; }
+  .rc-app .wl-input { font-size: 3.4rem; }
+  .rc-app .wl-cur { margin-top: 0.5rem; font-size: 1.4rem; }
+  .rc-app .rc-hint { min-height: 2.2rem; font-size: 0.78rem; }
+  .rc-app .rc-pills { gap: 6px; }
+  .rc-app .wl-pill { padding: 0.25rem 0.65rem; font-size: 0.78rem; font-weight: 600; background: var(--rc-soft); }
+  .rc-app .wl-pill[aria-pressed="true"] { background: var(--rc-c); border-color: var(--rc-c); color: var(--rc-on); }
+
+  /* Botones = .btn-primario / .btn-secundario */
+  .rc-app .wl-go { height: auto; margin-top: 12px; padding: 0.62rem 0.9rem; border: 0; border-radius: 8px; font-size: 0.86rem; font-weight: 700; }
+  .rc-app .wl-again { height: auto; padding: 0.62rem 0.9rem; border: 0; border-radius: 8px; font-size: 0.86rem; font-weight: 700; }
+  .rc-app .rc-link-btn { height: auto; padding: 0.5rem 0.8rem; border-radius: 8px; background: var(--rc-soft); font-size: 0.82rem; font-weight: 600; }
+  .rc-app .rc-nota { font-size: 0.72rem; }
+
+  /* Saldo = .kpi-box / .tarjeta-box */
+  .rc-app .rc-saldo-num { margin-top: 8px; font-size: 2.4rem; }
+  .rc-app .rc-badge-up { padding: 0.18rem 0.55rem; font-size: 0.74rem; font-weight: 700; color: #166534; background: #dcfce7; }
+  .rc-app .rc-meter { margin-top: 14px; }
+  .rc-app .rc-saldo-foot { margin-top: 10px; font-size: 0.76rem; }
+
+  /* Movimientos */
+  .rc-app .rc-mov-box { margin-top: 18px; padding: 14px; }
+  .rc-app .rc-mov-head h3 { font-size: 0.95rem; }
+  .rc-app .rc-mov-head a { font-size: 0.8rem; }
+  .rc-app [data-movs] .mov { margin-top: 12px; padding-top: 12px; gap: 12px; }
+  .rc-app [data-movs] .mov > span { width: 38px; height: 38px; border-radius: 8px; font-size: 1.1rem; }
+  .rc-app [data-movs] .font-display { font-size: 1.2rem; }
+  .rc-app [data-movs] > a { padding: 0.5rem 0.8rem; border-radius: 8px; font-size: 0.82rem; font-weight: 600; background: var(--rc-soft); }
+
+  @media (max-width: 700px) {
+    .rc-app .rc-stage-wrap { padding: 20px 6px; }
+  }
+</style>
+
 <div class="trafico-app" id="traficoApp" style="--c:{{ depto.color }}; --on:{{ depto.on }};">
+  <!-- Contenedor para alertas concisas de Django -->
+  <div id="alertaConcisaBox" class="oculto"></div>
+
   <!-- Selector de módulos del departamento (sin botón "Ver todo") -->
   <div class="modulo-switcher" role="tablist" aria-label="Módulos de Tráfico y control">
     <button type="button" class="mod-btn activo" data-vista="trafico">Tráfico y Mapa</button>
@@ -570,62 +1207,392 @@
     </div>
   </section>
 
-  <!-- MÓDULO 2: TARJETAS -->
+  <!-- MÓDULO 2: TARJETAS · Recargas de la Tarjeta MI (integra la página de transportes/recargas) -->
   <section class="submodulo oculto" id="sec-tarjetas" data-modulo="tarjetas" aria-label="Tarjetas">
-    <h2>Gestión de tarjetas de movilidad</h2>
-    <div class="tarjetas-grid">
-      {% for tj in tarjetas %}
-        <div class="tarjeta-box">
-          <div class="tarjeta-top">
-            <strong>{{ tj.folio }}</strong>
-            <span class="pill-estado pill-{{ tj.estado|lower }}">{{ tj.estado }}</span>
+    <div class="rc-app" data-rc-root data-modo="interactivo" style="--accent: 74 222 128">
+
+      <header>
+        <p class="rc-eyebrow">Tarjeta MI</p>
+        <h2 class="rc-h1">Recargas</h2>
+        <p class="rc-lead">
+          Elige cómo quieres recargar tu Tarjeta MI, escoge el monto y mira el proceso paso a paso. El saldo total no puede pasar de ${{ maximo }}.
+        </p>
+      </header>
+
+      <form id="rc-form" method="post" action="{% url 'trafico_control:procesar_recarga' %}" class="rc-form" novalidate data-rc-form>
+        {% csrf_token %}
+        <input type="hidden" name="token" value="{{ token }}" data-rc-token>
+
+        <div class="rc-banner{% if not error %} hidden{% endif %}" role="alert" data-rc-banner>{{ error }}</div>
+
+        <!-- 1 · Método -->
+        <fieldset class="rc-sec" data-rc-lock style="margin-top:24px">
+          <legend class="rc-step">
+            <span class="rc-step-n">1</span>
+            ¿Cómo vas a recargar?
+          </legend>
+
+          <div class="rc-methods">
+            {% for m in metodos %}
+            <div class="rc-method">
+              <input class="rc-sr" type="radio" name="metodo" id="metodo-{{ m.clave }}" value="{{ m.clave }}" data-nota="{{ m.nota }}" {% if m.clave == metodo_inicial %}checked{% endif %}>
+              <label for="metodo-{{ m.clave }}">
+                <span class="rc-method-ico">
+                  {% if m.clave == 'tarjeta' %}
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg>
+                  {% elif m.clave == 'taquilla' %}
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l1.5-5h15L21 10"/><path d="M4 10v9h16v-9"/><rect x="8" y="12" width="8" height="4" rx="1"/></svg>
+                  {% else %}
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><rect x="8" y="5.5" width="8" height="5" rx="1"/><path d="M9 15.5h6M10 18.5h4"/></svg>
+                  {% endif %}
+                </span>
+                <span class="rc-method-name">{{ m.nombre }}</span>
+                <span class="rc-method-lema">{{ m.lema }}</span>
+                <span class="rc-method-det">{{ m.detalle }}</span>
+              </label>
+            </div>
+            {% endfor %}
           </div>
-          <div class="tarjeta-saldo">${{ tj.saldo_fmt }}</div>
-          <small class="muted-sm">Inactividad: {{ tj.dias_inactividad }} días (caduca &gt; 300 días)</small>
+        </fieldset>
+
+        <div class="rc-cols">
+
+          <!-- 2 · Monto (estilo cartera) -->
+          <div class="rc-side">
+            <div>
+              <h3 class="rc-step">
+                <span class="rc-step-n">2</span>
+                Elige el monto
+              </h3>
+
+              <fieldset class="rc-box" data-rc-lock>
+                <legend class="rc-sr">Monto a recargar</legend>
+
+                <div data-rc-body{% if disponible <= 0 %} hidden{% endif %}>
+                  <label for="rc-monto" class="rc-label">Monto a recargar</label>
+
+                  <div class="rc-amount-row">
+                    <button type="button" class="wl-step" data-step="-10" aria-label="Quitar $10">−</button>
+                    <div class="wl-amount">
+                      <span class="wl-cur" aria-hidden="true">$</span>
+                      <input id="rc-monto" name="monto" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3"
+                             autocomplete="off" value="{{ monto_inicial }}" aria-describedby="rc-hint" class="wl-input" data-rc-monto-input>
+                    </div>
+                    <button type="button" class="wl-step" data-step="10" aria-label="Agregar $10">+</button>
+                  </div>
+
+                  <p id="rc-hint" class="rc-hint" data-rc-hint>
+                    Puedes recargar hasta ${{ disponible }}.
+                  </p>
+
+                  <div class="rc-pills" data-rc-pills>
+                    {% for m in opciones %}<button type="button" class="wl-pill" data-v="{{ m }}" aria-pressed="false">${{ m }}</button>{% endfor %}
+                  </div>
+
+                  <button type="submit" class="wl-go" data-rc-go>
+                    <span data-rc-go-label>Recargar ${{ monto_inicial }}</span>
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+                  </button>
+                  <p class="rc-nota" data-rc-nota></p>
+                </div>
+
+                <p class="rc-lleno" data-rc-lleno{% if disponible > 0 %} hidden{% endif %}>
+                  Tu tarjeta tiene el saldo máximo de ${{ maximo }}. Podrás recargar de nuevo cuando uses parte del saldo.
+                </p>
+              </fieldset>
+            </div>
+
+            <!-- Saldo de la Tarjeta MI -->
+            <div class="rc-box" data-rc-saldobox id="rc-saldo">
+              <div class="rc-saldo-top">
+                <p class="rc-label">Saldo de tu Tarjeta MI</p>
+                <span class="rc-badge-up" data-rc-badge hidden></span>
+              </div>
+              <p class="rc-saldo-num"><span class="rc-num" data-rc-num>$<span data-saldo-mi>{{ saldo }}</span></span></p>
+              <div class="rc-meter">
+                <div class="rc-meter-fill" style="width: {{ porcentaje }}%" data-rc-meter></div>
+              </div>
+              <div class="rc-saldo-foot">
+                <span>Puedes recargar hasta $<span data-disponible>{{ disponible }}</span></span>
+                <span>Máximo: ${{ maximo }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 · Recarga -->
+          <div>
+            <h3 class="rc-step">
+              <span class="rc-step-n">3</span>
+              Recarga
+            </h3>
+            <div class="rc-stage-wrap">
+              <div class="rc-stage-in">
+
+                <!-- Escenario de recarga (los tres métodos). recarga.js muestra solo el panel del método elegido. -->
+                <div class="rc-stages" data-rc-stages>
+
+                  <!-- Recarga en MÁQUINA -->
+                  <div class="rc-pane" data-pane="maquina"{% if metodo_inicial != "maquina" %} hidden{% endif %}>
+                    <div class="rc-stage" style="max-width:340px">
+                      <div class="mq-kiosk">
+
+                        <div class="mq-top">
+                          <span>Máquina · Recarga MI</span>
+                          <span class="mq-svc"><i></i>En servicio</span>
+                        </div>
+
+                        <div class="mq-screen">
+
+                          <!-- 0 · Listo -->
+                          <div class="rc-scene is-on" data-scene="idle">
+                            <p class="mq-eyebrow">Recarga de saldo</p>
+                            <p class="mq-big">$<span data-rc-monto>{{ monto_inicial }}</span></p>
+                            <p class="mq-help">Elige el monto y pulsa «Recargar»</p>
+                          </div>
+
+                          <!-- 1 · Acerque la tarjeta -->
+                          <div class="rc-scene" data-scene="prompt">
+                            <div class="mq-radar">
+                              <span class="mq-ring"></span>
+                              <span class="mq-ring mq-ring-2"></span>
+                              <span class="mq-ring mq-ring-3"></span>
+                              <svg class="mq-pulse" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8.5 8.5a5 5 0 0 1 0 7"/><path d="M12 6a8.5 8.5 0 0 1 0 12"/><path d="M15.5 3.5a12 12 0 0 1 0 17"/></svg>
+                            </div>
+                            <h3 class="mq-h">Acerque la tarjeta</h3>
+                            <p class="mq-sub">Recarga de <b>$<span data-rc-monto>{{ monto_inicial }}</span></b></p>
+                          </div>
+
+                          <!-- 2 · Recargando -->
+                          <div class="rc-scene" data-scene="load" style="padding:0 32px">
+                            <p class="mq-eyebrow">Recargando…</p>
+                            <p class="mq-big">$<span data-mq-count>{{ saldo }}</span></p>
+                            <p class="mq-help" style="margin-top:8px">Saldo de la tarjeta</p>
+                            <div class="mq-track">
+                              <div class="rc-fill" data-mq-bar></div>
+                            </div>
+                            <p class="mq-note">No retire la tarjeta</p>
+                          </div>
+
+                          <!-- 3 · Éxito -->
+                          <div class="rc-scene" data-scene="ok">
+                            <div class="rc-badge">
+                              <svg width="84" height="84" viewBox="0 0 80 80" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="40" cy="40" r="36" stroke="rgba(74,222,128,0.18)" stroke-width="4"/>
+                                <circle class="rc-circle" cx="40" cy="40" r="36" stroke="#4ade80" stroke-width="4" transform="rotate(-90 40 40)"/>
+                                <path class="rc-check" d="M25 41l10 10 21-23" stroke="#4ade80" stroke-width="5"/>
+                              </svg>
+                            </div>
+                            <h3 class="rc-s1">Recarga exitosa</h3>
+                            <p class="rc-s2">+$<span data-mq-monto>{{ monto_inicial }}</span> · Saldo $<span data-mq-final>{{ saldo }}</span></p>
+                            <p class="rc-s3">Retire su tarjeta</p>
+                          </div>
+
+                          <div class="rc-screenflash" data-flash></div>
+                        </div>
+
+                        <!-- Lector -->
+                        <div class="mq-reader">
+                          <span class="rc-flash" data-ring></span>
+                          <span class="rc-led" data-led></span>
+                          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8.5 8.5a5 5 0 0 1 0 7"/><path d="M12 6a8.5 8.5 0 0 1 0 12"/><path d="M15.5 3.5a12 12 0 0 1 0 17"/></svg>
+                        </div>
+
+                        <!-- Tarjeta MI que se acerca al lector -->
+                        <div class="rc-card" data-card data-pos="away">
+                          <span class="mi-chip"></span>
+                          <span class="mi-logo">MI</span>
+                          <span class="mi-sub">Movilidad Integrada</span>
+                        </div>
+                      </div>
+
+                      <p class="rc-foot">Recarga en máquina · saldo máximo ${{ maximo }}</p>
+                    </div>
+                  </div>
+
+                  <!-- Recarga en TAQUILLA -->
+                  <div class="rc-pane" data-pane="taquilla"{% if metodo_inicial != "taquilla" %} hidden{% endif %}>
+                    <div class="rc-stage" style="max-width:420px">
+                      <div class="tq-booth">
+
+                        <div class="tq-title">
+                          <b>TAQUILLA</b>
+                          <span>Recarga de Tarjeta MI</span>
+                        </div>
+
+                        <!-- Ventanilla -->
+                        <div class="tq-glass">
+                          <svg class="tq-clerk" viewBox="0 0 220 150" fill="none" aria-hidden="true">
+                            <defs>
+                              <linearGradient id="rc-cuerpo" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stop-color="#3a4a68"/><stop offset="1" stop-color="#1b2538"/>
+                              </linearGradient>
+                            </defs>
+                            <path d="M20 150c4-38 32-52 90-52s86 14 90 52z" fill="url(#rc-cuerpo)"/>
+                            <path d="M95 98l15 22 15-22" fill="#e9ecf2" opacity=".85"/>
+                            <rect x="100" y="80" width="20" height="22" rx="8" fill="#c9a98a"/>
+                            <circle cx="110" cy="56" r="28" fill="#d5b595"/>
+                            <path d="M82 52c2-24 16-32 30-32s27 10 26 32c-6-10-14-15-28-15S88 42 82 52z" fill="#2a2f3d"/>
+                          </svg>
+
+                          <div class="tq-lcd tq-lcd-r">
+                            <small>Recibido</small>
+                            <p>$<span data-tq-recibido>0</span></p>
+                          </div>
+                          <div class="tq-lcd tq-lcd-l">
+                            <small>A recargar</small>
+                            <p>$<span data-rc-monto>{{ monto_inicial }}</span></p>
+                          </div>
+                        </div>
+
+                        <!-- Mostrador y bandeja -->
+                        <div class="tq-counter">
+                          <div class="tq-tray rc-tray" data-tray-box>
+                            <div class="tq-tray-in" data-tray></div>
+                          </div>
+                        </div>
+
+                        <!-- Estado y comprobante -->
+                        <div class="tq-lower">
+                          <p class="rc-status tq-status" data-status>Entrega el efectivo al cajero</p>
+
+                          <div class="rc-ticket" data-ticket>
+                            <div class="tq-paper">
+                              <p class="tq-paper-t">Comprobante</p>
+                              <div class="tq-dash"></div>
+                              <div class="tq-row"><span>Servicio</span><span>Tarjeta MI</span></div>
+                              <div class="tq-row"><span>Concepto</span><span>Recarga de saldo</span></div>
+                              <div class="tq-row"><span>Saldo nuevo</span><span>$<span data-tq-final>{{ saldo }}</span></span></div>
+                              <div class="tq-total">
+                                <span>Recarga</span>
+                                <span>$<span data-tq-total>{{ monto_inicial }}</span>.00</span>
+                              </div>
+                              <div class="tq-stamp-wrap">
+                                <span class="rc-stamp">RECARGADO</span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Recarga con TARJETA BANCARIA, estilo cartera del teléfono -->
+                  <div class="rc-pane" data-pane="tarjeta"{% if metodo_inicial != "tarjeta" %} hidden{% endif %}>
+                    <div class="rc-stage" style="max-width:360px">
+                      <div class="wl-stage" data-state="idle" data-wl>
+
+                        <!-- Tarjeta MI (destino) -->
+                        <div class="wl-card wl-mi" data-mi>
+                          <div class="wl-row">
+                            <span class="mi-chip"></span>
+                            <span class="wl-mi-saldo">
+                              <small>Saldo</small>
+                              <b>$<span data-wl-saldo>{{ saldo }}</span></b>
+                            </span>
+                          </div>
+                          <span class="mi-logo">MI</span>
+                          <span class="mi-sub">Movilidad Integrada</span>
+                        </div>
+
+                        <!-- Tarjeta bancaria guardada (datos de ejemplo, número enmascarado) -->
+                        <div class="wl-card wl-bank cd-card" data-bank>
+                          <div class="wl-shine" data-shine></div>
+                          <div class="wl-row">
+                            <span class="wl-bank-name">
+                              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="9" cy="12" r="6" fill="currentColor" opacity=".85"/><circle cx="15" cy="12" r="6" fill="#a78bfa" opacity=".75"/></svg>
+                              <span>{{ tarjeta_banco.banco }}</span>
+                            </span>
+                            <span class="wl-bank-type">{{ tarjeta_banco.tipo }}</span>
+                          </div>
+                          <div class="wl-row wl-row-mid">
+                            <span class="cd-chip"></span>
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8.5 8.5a5 5 0 0 1 0 7"/><path d="M12 6a8.5 8.5 0 0 1 0 12"/><path d="M15.5 3.5a12 12 0 0 1 0 17"/></svg>
+                          </div>
+                          <p class="wl-bank-num">•••• •••• •••• {{ tarjeta_banco.ultimos }}</p>
+                          <div class="wl-bank-foot">
+                            <span>{{ tarjeta_banco.titular }}</span><span>Vence {{ tarjeta_banco.vence }}</span>
+                          </div>
+                          <span class="wl-ident" data-ident>
+                            <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l4 4 8-9"/></svg>
+                            Identificada
+                          </span>
+                        </div>
+
+                        <!-- Resumen (solo antes de recargar) -->
+                        <dl class="wl-summary" data-summary>
+                          <div class="wl-srow"><dt>Cargar desde</dt><dd>{{ tarjeta_banco.banco }} ••••&nbsp;{{ tarjeta_banco.ultimos }}</dd></div>
+                          <div class="wl-srow"><dt>Se abona a</dt><dd>Tarjeta MI</dd></div>
+                          <div class="wl-srow"><dt>Monto</dt><dd class="wl-strong">$<span data-rc-monto>{{ monto_inicial }}</span></dd></div>
+                          <div class="wl-srow"><dt>Saldo después</dt><dd>$<span data-wl-despues>{{ saldo }}</span></dd></div>
+                        </dl>
+
+                        <!-- Carril de transferencia entre las dos tarjetas -->
+                        <div class="wl-lane" data-lane aria-hidden="true">
+                          <div class="wl-rail" data-rail><i class="wl-rail-line"></i></div>
+                          <div class="wl-block" data-prog>
+                            <p class="wl-lbl">Transfiriendo</p>
+                            <p class="wl-amt">$<span data-wl-amt>0</span></p>
+                            <div class="wl-prow">
+                              <div class="wl-track"><div class="wl-fill" data-wl-bar></div></div>
+                              <span class="wl-pct" data-wl-pct>0%</span>
+                            </div>
+                          </div>
+                          <div class="wl-block wl-okblock" data-okblock>
+                            <svg width="56" height="56" viewBox="0 0 80 80" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                              <circle cx="40" cy="40" r="36" stroke="rgba(74,222,128,0.18)" stroke-width="4"/>
+                              <circle class="rc-circle" cx="40" cy="40" r="36" stroke="#4ade80" stroke-width="4" transform="rotate(-90 40 40)"/>
+                              <path class="rc-check" d="M25 41l10 10 21-23" stroke="#4ade80" stroke-width="5"/>
+                            </svg>
+                            <b>+$<span data-wl-ok-amt>{{ monto_inicial }}</span></b>
+                          </div>
+                        </div>
+
+                        <!-- Estado -->
+                        <div class="wl-status" data-wl-status>
+                          <p class="rc-status wl-title" data-status-title></p>
+                          <p class="rc-status wl-subt" data-status-sub></p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p class="rc-sr" role="status" aria-live="polite" data-live></p>
+                </div>
+
+                <div class="rc-actions" data-rc-actions hidden>
+                  <button type="button" class="wl-again" data-rc-again>
+                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4"/></svg>
+                    Recargar otra vez
+                  </button>
+                  <a href="#rc-saldo" class="rc-link-btn">Ver mi saldo</a>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-      {% endfor %}
-    </div>
-
-    <div class="forms-2col">
-      <form method="post" class="card-form">{% csrf_token %}
-        <h3>Recargar tarjeta activa</h3>
-        <input type="hidden" name="accion" value="recargar_tarjeta">
-        <input type="hidden" name="sistema_actual" value="{{ sistema_sel }}">
-        <label class="side-label">TARJETA</label>
-        <select name="tarjeta_id" class="side-select" required>
-          {% for tj in tarjetas %}
-            <option value="{{ tj.id }}">{{ tj.folio }} (${{ tj.saldo_fmt }} · {{ tj.estado }})</option>
-          {% endfor %}
-        </select>
-        <label class="side-label">CANAL</label>
-        <select name="canal" class="side-select">
-          <option value="APP_DIGITAL">App Digital</option>
-          <option value="TAQUILLA">Taquilla</option>
-          <option value="TERMINAL_AUTOSERVICIO">Terminal Autoservicio</option>
-        </select>
-        <label class="side-label">MONTO ($ MXN)</label>
-        <input type="number" step="0.01" min="0.01" name="monto" class="side-input" required placeholder="50.00">
-        <button type="submit" class="btn-primario">Recargar saldo</button>
       </form>
 
-      <form method="post" class="card-form">{% csrf_token %}
-        <h3>Transferir saldo desde tarjeta caducada</h3>
-        <input type="hidden" name="accion" value="transferir_saldo">
-        <input type="hidden" name="sistema_actual" value="{{ sistema_sel }}">
-        <label class="side-label">TARJETA ORIGEN (CADUCADA &gt; 300 DÍAS)</label>
-        <select name="origen_id" class="side-select" required>
-          {% for tj in tarjetas %}
-            <option value="{{ tj.id }}">{{ tj.folio }} (${{ tj.saldo_fmt }} · {{ tj.estado }})</option>
+      <!-- Historial -->
+      <section class="rc-box rc-mov-box">
+        <div class="rc-mov-head">
+          <h3>Movimientos</h3>
+        </div>
+        <div data-movs>
+          {% for m in movimientos %}
+            <div class="mov">
+              <span>+</span>
+              <div class="min-w-0">
+                <p class="truncate text-sm text-white">{{ m.titulo }}</p>
+                <p class="text-xs">{{ m.detalle }}</p>
+              </div>
+              <div class="text-right"><p class="font-display text-emerald-300">+${{ m.monto }}</p></div>
+            </div>
+          {% empty %}
+            <p>Aún no tienes recargas.</p>
           {% endfor %}
-        </select>
-        <label class="side-label">TARJETA DESTINO (ACTIVA)</label>
-        <select name="destino_id" class="side-select" required>
-          {% for tj in tarjetas %}
-            <option value="{{ tj.id }}">{{ tj.folio }} (${{ tj.saldo_fmt }} · {{ tj.estado }})</option>
-          {% endfor %}
-        </select>
-        <button type="submit" class="btn-primario">Transferir saldo</button>
-      </form>
+        </div>
+      </section>
+
     </div>
   </section>
 
@@ -635,10 +1602,50 @@
     <p class="muted-sm">
       Notificaciones sin leer: <strong id="notifSinLeerCount">{{ sin_leer }}</strong>.
     </p>
+
+    <div class="notif-lista">
+      {% for n in notificaciones_depto %}
+        <article class="notif-card {% if not n.leida %}no-leida{% endif %}">
+          <div>
+            <div>
+              <strong>{{ n.asunto|default:"Notificación departamental" }}</strong>
+              {% if n.leida %}
+                <span class="notif-badge leida">Leída</span>
+              {% else %}
+                <span class="notif-badge">Sin leer</span>
+              {% endif %}
+            </div>
+            <div class="notif-meta">
+              <span>De: <strong>{{ n.de|default:"Sistema" }}</strong></span>
+              <span>Para: {{ n.para|default:"trafico" }}</span>
+              {% if n.fecha %}<span>{{ n.fecha }}</span>{% endif %}
+            </div>
+            {% if n.datos.detalle %}
+              <p class="notif-detalle">{{ n.datos.detalle }}</p>
+            {% endif %}
+            {% if n.datos.ruta_alterna %}
+              <p class="muted-sm">Ruta alterna: {{ n.datos.ruta_alterna }}</p>
+            {% endif %}
+          </div>
+
+          {% if not n.leida and n.archivo %}
+            <form method="post">{% csrf_token %}
+              <input type="hidden" name="accion" value="marcar_leida">
+              <input type="hidden" name="sistema_actual" value="{{ sistema_sel }}">
+              <input type="hidden" name="archivo" value="{{ n.archivo }}">
+              <button type="submit" class="btn-mini">Marcar como leída</button>
+            </form>
+          {% endif %}
+        </article>
+      {% empty %}
+        <p class="muted-sm">No hay notificaciones recibidas en el buzón de tráfico.</p>
+      {% endfor %}
+    </div>
   </section>
 </div>
 
 {{ datos|json_script:"datos-red" }}
+{{ config|json_script:"rc-config" }}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-minimap@3.6.1/dist/Control.MiniMap.min.js"></script>
 <script>
@@ -662,6 +1669,35 @@ const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const ICON = {METRO:"🚇", MB:"🚌", CBB:"🚠", TL:"🚈", RTP:"🚍", ECOBICI:"🚲", WALK:"🚶"};
+
+// Resumen corto SOLO para la alerta superior (sin "Ruta alterna")
+function resumirAlerta(texto) {
+  let t = String(texto || "").trim();
+  const idxParen = t.indexOf(" (cubre ");
+  if (idxParen > 0) t = t.slice(0, idxParen);
+  return t.length > 135 ? t.slice(0, 132).trimEnd() + "…" : t;
+}
+
+const alertaBox = $("#alertaConcisaBox");
+const djangoMsgs = Array.from(document.querySelectorAll(".messages li, .mensajes li, .alert, [class*='alert-']"));
+if (alertaBox && djangoMsgs.length) {
+  const items = djangoMsgs.map(el => ({
+    texto: resumirAlerta(el.textContent),
+    esWarn: el.className.includes("warning"),
+    esErr: el.className.includes("danger") || el.className.includes("error")
+  })).filter(x => x.texto);
+
+  if (items.length) {
+    alertaBox.innerHTML = items.map(it => `
+      <div class="alerta-concisa ${it.esErr ? "is-err" : it.esWarn ? "is-warn" : ""}">
+        <span>${esc(it.texto)}</span>
+        <button type="button" class="btn-mini" onclick="this.parentElement.remove()">✕</button>
+      </div>
+    `).join("");
+    alertaBox.classList.remove("oculto");
+  }
+  djangoMsgs.forEach(el => { if (!el.closest("#traficoApp")) el.style.display = "none"; });
+}
 
 const tramos = new Map(), est = new Map();
 (D.tramos || []).forEach(t => {
@@ -1800,4 +2836,11 @@ aplicarSistema(sistemaVisible);
 activarModulo("trafico");
 })();
 </script>
+<<<<<<< HEAD
+
+{# Recargas de la Tarjeta MI (sección TARJETAS): números del saldo y animaciones. saldo.js debe ir antes que recarga.js. #}
+<script src="{% static 'trafico_control/js/saldo.js' %}" defer></script>
+<script src="{% static 'trafico_control/js/recarga.js' %}" defer></script>
+=======
+>>>>>>> origin/main
 {% endblock %}

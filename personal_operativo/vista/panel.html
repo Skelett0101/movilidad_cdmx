@@ -1,5 +1,811 @@
 {% extends 'core/panel.html' %}
 
 {% block contenido_depto %}
-  <p>Aquí va la pantalla de Personal operativo de ruta. Edita este archivo.</p>
+{% include 'personal_operativo/vista/_store.html' %}
+<span data-ocultar-bandeja hidden></span>
+<input type="hidden" id="csrf-token" value="{{ csrf_token }}">
+
+<!-- Barra superior unificada -->
+<div class="op-top-bar">
+  <nav class="op-subnav" aria-label="Navegación de Personal Operativo">
+    <a href="{% url 'personal_operativo:panel' %}" class="activo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 20v-6h6v6"/></svg>
+      Asignación de Unidades
+    </a>
+    <a href="{% url 'personal_operativo:operadores' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Operadores y Licencias
+    </a>
+    <a href="{% url 'personal_operativo:credencial' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.2"/><path d="M14 10h5M14 14h4"/></svg>
+      Credencial / Tarjetón
+    </a>
+  </nav>
+
+  <div class="op-strip-kpis">
+    <div class="op-strip-kpi"><b id="kpi-disponibles">0</b><span>Disponibles</span></div>
+    <div class="op-strip-kpi"><b id="kpi-asignados">0</b><span>En ruta</span></div>
+    <div class="op-strip-kpi"><b id="kpi-vigentes">0</b><span>Vigentes</span></div>
+    <div class="op-strip-kpi"><b id="kpi-credenciales">0</b><span>Tarjetones</span></div>
+  </div>
+</div>
+
+<!-- Asistente operativo con validación previa y confirmación -->
+<section class="op-agent-bar-box">
+  <div class="op-agent-top">
+    <h2>Asistente Operativo de Ruta <span class="pill">Asignación Rápida</span></h2>
+    <div class="op-quick-prompts">
+      <button type="button" class="op-quick-btn" data-prompt="Asigna un Cablebús en turno matutino al operador disponible">Asignar Cablebús</button>
+      <button type="button" class="op-quick-btn" data-prompt="Asigna un Tren ligero en turno vespertino">Asignar Tren ligero</button>
+      <button type="button" class="op-quick-btn" data-prompt="Verifica la última credencial emitida">Verificar Tarjetón</button>
+      <button type="button" class="op-quick-btn" data-prompt="Genera reporte de disponibilidad para el orquestador">Reporte de Disponibilidad</button>
+    </div>
+  </div>
+
+  <form id="form-agente" class="op-agent-form" style="flex-wrap:wrap;">
+    <input type="text" id="inp-prompt-agente" placeholder="Instrucción rápida (ej. Asigna un Metro en turno matutino)..." required style="min-width:240px;">
+
+    <label for="inp-foto-agente" class="btn-ghost" style="margin-top:0; padding:0.42rem 0.7rem; font-size:0.82rem; cursor:pointer; display:inline-flex; align-items:center; gap:7px;" title="Adjuntar fotografía antes de sugerir">
+      <span id="preview-foto-agente" style="width:22px; height:24px; border-radius:4px; border:1px solid var(--linea); overflow:hidden; display:inline-flex; align-items:center; justify-content:center; font-size:0.7rem; background:var(--fondo);">📷</span>
+      <span id="lbl-foto-agente">Foto opcional</span>
+    </label>
+    <input type="file" id="inp-foto-agente" accept="image/*" hidden>
+    <button type="button" id="btn-quitar-foto-agente" class="btn-ghost" style="margin-top:0; padding:0.42rem 0.55rem; font-size:0.78rem; display:none;" title="Quitar foto seleccionada">✕</button>
+
+    <button type="submit" class="btn-c" style="margin-top:0; padding:0.5rem 1rem;">Procesar</button>
+  </form>
+
+  <div id="salida-agente" class="op-agent-output" style="display:none;"></div>
+</section>
+
+<!-- Espacio principal horizontal: Formulario + Tabla -->
+<div class="op-work-grid">
+  <section class="op-card" id="card-form-asignacion">
+    <div class="op-card-head">
+      <div>
+        <h2 id="titulo-form-asignacion">Asignación Manual</h2>
+        <small id="subtitulo-form-asignacion">Validación por licencia, unidad y fotografía</small>
+      </div>
+      <span class="op-badge solido" id="badge-modo-edicion" style="display:none;">Editando</span>
+    </div>
+
+    <form id="form-asignacion">
+      <label class="op-step-label" for="sel-operador"><span class="op-step-num">1</span>Operador Habilitado</label>
+      <select id="sel-operador" required></select>
+
+      <div id="info-licencia-box" class="op-lic-card" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <strong>Tarjetón verificado</strong>
+          <span id="lbl-licencia" class="op-badge solido"></span>
+        </div>
+        <div style="margin-top:4px; color:var(--suave);" id="lbl-regla"></div>
+        <div class="op-chip-list" id="lbl-medios-chips"></div>
+      </div>
+
+      <div class="op-form-row">
+        <div>
+          <label class="op-step-label" for="sel-medio"><span class="op-step-num">2</span>Medio</label>
+          <select id="sel-medio" required disabled>
+            <option value="">-- Operador --</option>
+          </select>
+        </div>
+        <div>
+          <label class="op-step-label" for="inp-economico"><span class="op-step-num">3</span>No. Económico</label>
+          <input type="text" id="inp-economico" placeholder="Ej. MB-204" required>
+        </div>
+      </div>
+
+      <label class="op-step-label" for="sel-unidad"><span class="op-step-num">4</span>Tipo de Unidad Autorizada</label>
+      <select id="sel-unidad" required disabled>
+        <option value="">-- Elige primero el medio --</option>
+      </select>
+
+      <label class="op-step-label" for="sel-turno"><span class="op-step-num">5</span>Horario / Turno</label>
+      <select id="sel-turno" required>
+        <option value="Matutino (05:00 - 13:00)">Matutino (05:00 - 13:00)</option>
+        <option value="Vespertino (13:00 - 21:00)">Vespertino (13:00 - 21:00)</option>
+        <option value="Nocturno (21:00 - 05:00)">Nocturno (21:00 - 05:00)</option>
+      </select>
+
+      <label class="op-step-label" for="inp-foto-operador"><span class="op-step-num">6</span>Fotografía para Tarjetón</label>
+      <div class="op-foto-upload-box">
+        <div class="op-foto-preview" id="preview-foto-box">
+          <span>Sin foto</span>
+        </div>
+        <div style="flex:1; min-width:0;">
+          <input type="file" id="inp-foto-operador" accept="image/*" style="width:100%; font-size:0.8rem; padding:0.35rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; gap:6px;">
+            <small style="color:var(--suave); font-size:0.74rem;">JPG o PNG · Se ajusta al tarjetón</small>
+            <button type="button" id="btn-quitar-foto" class="btn-ghost" style="margin-top:0; padding:0.15rem 0.45rem; font-size:0.72rem; display:none;">Quitar</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+        <button type="submit" id="btn-submit-asignacion" class="btn-c" style="padding:0.55rem 0.95rem; font-size:0.88rem;">Asignar y Generar Tarjetón</button>
+        <button type="button" id="btn-cancelar-edicion" class="btn-ghost" style="margin-top:14px; display:none;">Cancelar</button>
+        <button type="button" id="btn-demo-datos" class="btn-ghost" onclick="restaurarDatosDemo()" style="margin-top:14px;">Demo</button>
+      </div>
+    </form>
+    <div id="mensaje-asignacion"></div>
+  </section>
+
+  <section class="op-card">
+    <div class="op-card-head">
+      <div>
+        <h2>Asignaciones Activas y Horarios</h2>
+        <small>Edita fotografía, unidad u horario o abre el tarjetón</small>
+      </div>
+      <span class="op-badge" id="badge-conteo-asig">0 activas</span>
+    </div>
+
+    <div class="tabla-wrap">
+      <table class="op-tabla">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Operador</th>
+            <th>Licencia</th>
+            <th>Medio y Unidad</th>
+            <th>Horario</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-asignaciones"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const cardForm = document.getElementById('card-form-asignacion');
+  const tituloForm = document.getElementById('titulo-form-asignacion');
+  const subtituloForm = document.getElementById('subtitulo-form-asignacion');
+  const badgeModoEdicion = document.getElementById('badge-modo-edicion');
+  const btnSubmitAsignacion = document.getElementById('btn-submit-asignacion');
+  const btnCancelarEdicion = document.getElementById('btn-cancelar-edicion');
+
+  const selOperador = document.getElementById('sel-operador');
+  const selMedio = document.getElementById('sel-medio');
+  const selUnidad = document.getElementById('sel-unidad');
+  const inpEconomico = document.getElementById('inp-economico');
+  const selTurno = document.getElementById('sel-turno');
+
+  const infoBox = document.getElementById('info-licencia-box');
+  const lblLicencia = document.getElementById('lbl-licencia');
+  const lblRegla = document.getElementById('lbl-regla');
+  const lblMediosChips = document.getElementById('lbl-medios-chips');
+  const formAsignacion = document.getElementById('form-asignacion');
+  const mensajeBox = document.getElementById('mensaje-asignacion');
+
+  const inpFoto = document.getElementById('inp-foto-operador');
+  const previewFotoBox = document.getElementById('preview-foto-box');
+  const btnQuitarFoto = document.getElementById('btn-quitar-foto');
+
+  const inpFotoAgente = document.getElementById('inp-foto-agente');
+  const previewFotoAgente = document.getElementById('preview-foto-agente');
+  const lblFotoAgente = document.getElementById('lbl-foto-agente');
+  const btnQuitarFotoAgente = document.getElementById('btn-quitar-foto-agente');
+
+  let fotoActualDataUrl = '';
+  let fotoAgenteDataUrl = '';
+  let indiceEdicion = null;
+
+  const NOMBRES_PASOS = {
+    validar_compatibilidad: 'Tarjetón y licencia validados',
+    evaluar_aptitud_ml: 'Aptitud de turno evaluada',
+    notificar_departamento: 'Aviso enviado a Tráfico',
+    verificar_credencial_yolov8: 'Revisión de tarjetón',
+    consultar_estado_flota_humana: 'Disponibilidad verificada'
+  };
+
+  function formatearElemento(clase) {
+    if (clase === 'rostro_operador') return 'Fotografía del operador';
+    if (clase === 'sello_oficial_movilidad_cdmx') return 'Sello oficial CDMX';
+    if (clase === 'codigo_barras_control') return 'Código de control';
+    if (clase && clase.startsWith('badge_licencia_')) return 'Categoría de licencia';
+    return clase;
+  }
+
+  function actualizarPreviewFoto(dataUrl, etiquetaFallback = 'Sin foto') {
+    if (dataUrl) {
+      previewFotoBox.innerHTML = `<img src="${dataUrl}" alt="Vista previa del operador">`;
+      btnQuitarFoto.style.display = 'inline-block';
+    } else {
+      previewFotoBox.innerHTML = `<span>${etiquetaFallback}</span>`;
+      btnQuitarFoto.style.display = 'none';
+    }
+  }
+
+  function limpiarFotoAgente() {
+    fotoAgenteDataUrl = '';
+    inpFotoAgente.value = '';
+    previewFotoAgente.innerHTML = '📷';
+    lblFotoAgente.textContent = 'Foto opcional';
+    btnQuitarFotoAgente.style.display = 'none';
+  }
+
+  inpFotoAgente.addEventListener('change', async () => {
+    const file = inpFotoAgente.files && inpFotoAgente.files[0];
+    if (!file) return;
+    try {
+      fotoAgenteDataUrl = await procesarFotoOperador(file);
+      previewFotoAgente.innerHTML = `<img src="${fotoAgenteDataUrl}" alt="Foto" style="width:100%; height:100%; object-fit:cover;">`;
+      lblFotoAgente.textContent = 'Foto lista';
+      btnQuitarFotoAgente.style.display = 'inline-block';
+    } catch (err) {
+      mensajeBox.innerHTML = `<div class="aviso error">${err.message}</div>`;
+      limpiarFotoAgente();
+    }
+  });
+
+  btnQuitarFotoAgente.addEventListener('click', limpiarFotoAgente);
+
+  inpFoto.addEventListener('change', async () => {
+    const file = inpFoto.files && inpFoto.files[0];
+    if (!file) return;
+    try {
+      fotoActualDataUrl = await procesarFotoOperador(file);
+      actualizarPreviewFoto(fotoActualDataUrl);
+    } catch (err) {
+      mensajeBox.innerHTML = `<div class="aviso error">${err.message}</div>`;
+      inpFoto.value = '';
+    }
+  });
+
+  btnQuitarFoto.addEventListener('click', () => {
+    fotoActualDataUrl = '';
+    inpFoto.value = '';
+    const op = obtenerOperadores().find(o => o.id === selOperador.value);
+    actualizarPreviewFoto('', op ? obtenerIniciales(op.nombre) : 'Sin foto');
+  });
+
+  function poblarMediosYUnidades(op, medioSeleccionado = '', unidadSeleccionada = '') {
+    if (!op || !tieneLicenciaAsignada(op)) {
+      infoBox.style.display = 'none';
+      selMedio.disabled = true;
+      selUnidad.disabled = true;
+      return;
+    }
+
+    const regla = REGLAS_LICENCIA[op.licencia] || REGLAS_LICENCIA['Tipo C'];
+    infoBox.style.display = 'block';
+    lblLicencia.textContent = `${op.licencia} · ${op.folioLicencia}`;
+    lblRegla.textContent = regla.descripcion;
+    lblMediosChips.innerHTML = regla.medios.map(m => `<span class="op-chip">${m}</span>`).join('');
+
+    selMedio.disabled = false;
+    selMedio.innerHTML = '<option value="">-- Medio --</option>';
+    regla.medios.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      selMedio.appendChild(opt);
+    });
+
+    if (medioSeleccionado) {
+      if (!regla.medios.includes(medioSeleccionado)) {
+        const optExtra = document.createElement('option');
+        optExtra.value = medioSeleccionado;
+        optExtra.textContent = medioSeleccionado;
+        selMedio.appendChild(optExtra);
+      }
+      selMedio.value = medioSeleccionado;
+
+      const infoMedio = MEDIOS_TRANSPORTE[medioSeleccionado];
+      selUnidad.disabled = false;
+      selUnidad.innerHTML = '';
+      const listaUnidades = infoMedio ? [...infoMedio.unidades] : [];
+      if (unidadSeleccionada && !listaUnidades.includes(unidadSeleccionada)) {
+        listaUnidades.unshift(unidadSeleccionada);
+      }
+      listaUnidades.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u;
+        opt.textContent = u;
+        selUnidad.appendChild(opt);
+      });
+      if (unidadSeleccionada) selUnidad.value = unidadSeleccionada;
+    } else {
+      selUnidad.disabled = true;
+      selUnidad.innerHTML = '<option value="">-- Elige primero el medio --</option>';
+    }
+  }
+
+  function cancelarEdicion() {
+    indiceEdicion = null;
+    tituloForm.textContent = 'Asignación Manual';
+    subtituloForm.textContent = 'Validación por licencia, unidad y fotografía';
+    badgeModoEdicion.style.display = 'none';
+    btnSubmitAsignacion.textContent = 'Asignar y Generar Tarjetón';
+    btnCancelarEdicion.style.display = 'none';
+
+    formAsignacion.reset();
+    fotoActualDataUrl = '';
+    actualizarPreviewFoto('', 'Sin foto');
+    infoBox.style.display = 'none';
+    selMedio.disabled = true;
+    selUnidad.disabled = true;
+  }
+
+  btnCancelarEdicion.addEventListener('click', () => {
+    cancelarEdicion();
+    mensajeBox.innerHTML = '';
+  });
+
+  function cargarAsignacionEnEditor(idx) {
+    const asignaciones = obtenerAsignaciones();
+    const asig = asignaciones[idx];
+    if (!asig) return;
+
+    indiceEdicion = idx;
+    tituloForm.textContent = `Editar · ${asig.folio}`;
+    subtituloForm.textContent = 'Actualiza fotografía, unidad, económico u horario';
+    badgeModoEdicion.style.display = 'inline-flex';
+    btnSubmitAsignacion.textContent = 'Guardar Cambios';
+    btnCancelarEdicion.style.display = 'inline-block';
+    mensajeBox.innerHTML = '';
+
+    selOperador.value = asig.operadorId;
+    const op = obtenerOperadores().find(o => o.id === asig.operadorId);
+    poblarMediosYUnidades(op, asig.medio || 'Metrobús', asig.tipoUnidad || '');
+
+    inpEconomico.value = asig.numeroEconomico || '';
+    selTurno.value = asig.turno || 'Matutino (05:00 - 13:00)';
+
+    fotoActualDataUrl = obtenerFotoAsignacion(asig);
+    inpFoto.value = '';
+    actualizarPreviewFoto(fotoActualDataUrl, obtenerIniciales(asig.operadorNombre));
+
+    cardForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function refrescarTodo() {
+    const operadores = obtenerOperadores();
+    const asignaciones = obtenerAsignaciones();
+    const operadoresHabilitados = operadores.filter(o => tieneLicenciaAsignada(o));
+
+    document.getElementById('kpi-disponibles').textContent = operadoresHabilitados.filter(o => o.estatus === 'Disponible' && licenciaEstaVigente(o.vigencia)).length;
+    document.getElementById('kpi-asignados').textContent = asignaciones.length;
+    document.getElementById('kpi-vigentes').textContent = operadoresHabilitados.filter(o => licenciaEstaVigente(o.vigencia)).length;
+    document.getElementById('kpi-credenciales').textContent = asignaciones.length;
+    document.getElementById('badge-conteo-asig').textContent = `${asignaciones.length} activa${asignaciones.length === 1 ? '' : 's'}`;
+
+    const seleccionadoPrevio = selOperador.value;
+    selOperador.innerHTML = '<option value="">-- Elige un operador --</option>';
+    operadoresHabilitados.forEach(op => {
+      const vigente = licenciaEstaVigente(op.vigencia);
+      const opt = document.createElement('option');
+      opt.value = op.id;
+      opt.textContent = `${op.id} · ${op.nombre} (${op.licencia})${!vigente ? ' [VENCIDA]' : ''}`;
+      if (!vigente) opt.disabled = true;
+      selOperador.appendChild(opt);
+    });
+    if (seleccionadoPrevio) selOperador.value = seleccionadoPrevio;
+
+    const tbody = document.getElementById('tbody-asignaciones');
+    tbody.innerHTML = '';
+
+    if (asignaciones.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--suave); text-align:center; padding:20px;">No hay unidades asignadas actualmente.</td></tr>';
+      return;
+    }
+
+    asignaciones.forEach((asig, idx) => {
+      const urlCred = `{% url 'personal_operativo:credencial' %}?folio=${encodeURIComponent(asig.folio)}`;
+      const foto = obtenerFotoAsignacion(asig);
+      const avatarHtml = foto
+        ? `<img src="${foto}" alt="${asig.operadorNombre}">`
+        : obtenerIniciales(asig.operadorNombre);
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${asig.folio}</strong></td>
+        <td>
+          <div class="op-user-cell">
+            <div class="op-mini-avatar">${avatarHtml}</div>
+            <div>
+              <strong>${asig.operadorNombre}</strong><br>
+              <span style="font-size:.76rem; color:var(--suave);">${asig.operadorId} · ${asig.puesto || 'Operador'}</span>
+            </div>
+          </div>
+        </td>
+        <td><span class="op-badge solido">${asig.licencia}</span></td>
+        <td>
+          <strong>${asig.medio || 'Metrobús'} · ${asig.numeroEconomico}</strong><br>
+          <span style="font-size:.78rem; color:var(--suave);">${asig.tipoUnidad}</span>
+        </td>
+        <td style="font-size:.82rem;">${asig.turno}</td>
+        <td>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <a href="${urlCred}" class="btn-c" style="display:inline-block; margin-top:0; padding:.34rem .65rem; font-size:.78rem; text-decoration:none;">Tarjetón</a>
+            <button type="button" class="btn-ghost" style="margin-top:0; padding:.3rem .55rem; font-size:.78rem;" data-editar="${idx}">Editar</button>
+            <button type="button" class="btn-ghost" style="margin-top:0; padding:.3rem .55rem; font-size:.78rem;" data-liberar="${idx}">Liberar</button>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('[data-editar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-editar'));
+        cargarAsignacionEnEditor(idx);
+      });
+    });
+
+    tbody.querySelectorAll('[data-liberar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (indiceEdicion !== null) cancelarEdicion();
+        const idx = Number(btn.getAttribute('data-liberar'));
+        const list = obtenerAsignaciones();
+        const rem = list.splice(idx, 1)[0];
+        guardarAsignaciones(list);
+        if (rem) {
+          const ops = obtenerOperadores();
+          const op = ops.find(o => o.id === rem.operadorId);
+          if (op && licenciaEstaVigente(op.vigencia)) {
+            op.estatus = 'Disponible';
+            guardarOperadores(ops);
+          }
+        }
+        refrescarTodo();
+      });
+    });
+  }
+
+  selOperador.addEventListener('change', () => {
+    const op = obtenerOperadores().find(o => o.id === selOperador.value);
+    inpFoto.value = '';
+    if (!op) {
+      infoBox.style.display = 'none';
+      selMedio.disabled = true;
+      selUnidad.disabled = true;
+      fotoActualDataUrl = '';
+      actualizarPreviewFoto('', 'Sin foto');
+      return;
+    }
+
+    if (indiceEdicion === null || !fotoActualDataUrl) {
+      fotoActualDataUrl = op.foto || '';
+    }
+    actualizarPreviewFoto(fotoActualDataUrl, obtenerIniciales(op.nombre));
+    poblarMediosYUnidades(op);
+  });
+
+  selMedio.addEventListener('change', () => {
+    const infoMedio = MEDIOS_TRANSPORTE[selMedio.value];
+    if (!infoMedio) {
+      selUnidad.disabled = true;
+      return;
+    }
+    selUnidad.disabled = false;
+    selUnidad.innerHTML = '';
+    infoMedio.unidades.forEach(u => {
+      const opt = document.createElement('option');
+      opt.value = u;
+      opt.textContent = u;
+      selUnidad.appendChild(opt);
+    });
+  });
+
+  formAsignacion.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const ops = obtenerOperadores();
+    const op = ops.find(o => o.id === selOperador.value);
+    if (!op) return;
+
+    const asignaciones = obtenerAsignaciones();
+    const medio = selMedio.value;
+    const economico = inpEconomico.value.trim().toUpperCase();
+    const turno = selTurno.value;
+    const tipoUnidad = selUnidad.value;
+
+    if (indiceEdicion !== null && asignaciones[indiceEdicion]) {
+      const actual = asignaciones[indiceEdicion];
+      const operadorAnteriorId = actual.operadorId;
+
+      actual.operadorId = op.id;
+      actual.operadorNombre = op.nombre;
+      actual.puesto = op.puesto || 'Operador';
+      actual.licencia = op.licencia;
+      actual.folioLicencia = op.folioLicencia;
+      actual.medio = medio;
+      actual.tipoUnidad = tipoUnidad;
+      actual.numeroEconomico = economico;
+      actual.ruta = `Red ${medio} · Operación Regular`;
+      actual.turno = turno;
+      actual.foto = fotoActualDataUrl;
+
+      if (operadorAnteriorId && operadorAnteriorId !== op.id) {
+        const opPrevio = ops.find(o => o.id === operadorAnteriorId);
+        if (opPrevio && licenciaEstaVigente(opPrevio.vigencia)) {
+          opPrevio.estatus = 'Disponible';
+        }
+      }
+
+      op.estatus = 'En ruta';
+      op.foto = fotoActualDataUrl;
+
+      guardarAsignaciones(asignaciones);
+      guardarOperadores(ops);
+
+      const folioEditado = actual.folio;
+      const urlCred = `{% url 'personal_operativo:credencial' %}?folio=${encodeURIComponent(folioEditado)}`;
+      cancelarEdicion();
+      mensajeBox.innerHTML = `<div class="aviso">Cambios guardados en <strong>${folioEditado}</strong>. <a href="${urlCred}" style="font-weight:700; color:inherit;">Abrir credencial →</a></div>`;
+      refrescarTodo();
+      return;
+    }
+
+    const folio = `CRED-OP-2026-${String(asignaciones.length + 1).padStart(3, '0')}`;
+    const fotoFinal = fotoActualDataUrl || op.foto || '';
+
+    asignaciones.unshift({
+      folio,
+      operadorId: op.id,
+      operadorNombre: op.nombre,
+      puesto: op.puesto || 'Operador',
+      licencia: op.licencia,
+      folioLicencia: op.folioLicencia,
+      medio,
+      tipoUnidad,
+      numeroEconomico: economico,
+      ruta: `Red ${medio} · Operación Regular`,
+      turno,
+      fechaAsignacion: new Date().toISOString().slice(0, 10),
+      scoreML: 95.0,
+      foto: fotoFinal
+    });
+    guardarAsignaciones(asignaciones);
+
+    op.estatus = 'En ruta';
+    op.foto = fotoFinal;
+    guardarOperadores(ops);
+
+    cancelarEdicion();
+    const urlCred = `{% url 'personal_operativo:credencial' %}?folio=${encodeURIComponent(folio)}`;
+    const avisoFoto = fotoFinal
+      ? 'con fotografía lista para revisión.'
+      : 'sin fotografía (recuerda subirla antes de validar el tarjetón).';
+    mensajeBox.innerHTML = `<div class="aviso">Folio <strong>${folio}</strong> generado ${avisoFoto} <a href="${urlCred}" style="font-weight:700; color:inherit;">Abrir credencial →</a></div>`;
+    refrescarTodo();
+  });
+
+  const formAgente = document.getElementById('form-agente');
+  const inpPrompt = document.getElementById('inp-prompt-agente');
+  const salidaAgente = document.getElementById('salida-agente');
+
+  async function enviarAlAgente(textoPrompt) {
+    salidaAgente.style.display = 'block';
+    salidaAgente.style.borderLeft = '3px solid var(--c)';
+    salidaAgente.innerHTML = '<em>Verificando disponibilidad, tarjetones y compatibilidad...</em>';
+
+    const asignacionesConFoto = obtenerAsignaciones().map(a => ({
+      ...a,
+      foto: obtenerFotoAsignacion(a)
+    }));
+
+    const resp = await fetch("{% url 'personal_operativo:agente_api' %}", {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.getElementById('csrf-token').value
+      },
+      body: JSON.stringify({
+        prompt: textoPrompt,
+        operadores: obtenerOperadores(),
+        asignaciones: asignacionesConFoto
+      })
+    });
+
+    const data = await resp.json();
+    const esErrorOAlerta = data.ok === false;
+    salidaAgente.style.borderLeft = esErrorOAlerta ? '4px solid #dc2626' : '3px solid var(--c)';
+
+    const pasosHtml = (data.traza || [])
+      .map(t => `<span class="op-badge ${esErrorOAlerta ? 'alerta' : 'solido'}" style="margin:0 4px 4px 0;">${NOMBRES_PASOS[t.tool] || t.tool}</span>`)
+      .join('');
+
+    let extraHtml = '';
+    if (data.ml) {
+      extraHtml = `
+        <div class="op-ml-meter">
+          <strong>Índice de aptitud operativa:</strong>
+          <div class="op-ml-bar"><div class="op-ml-fill" style="width:${data.ml.score_aptitud}%;"></div></div>
+          <span><strong>${data.ml.score_aptitud}%</strong> · ${data.ml.nivel_riesgo}</span>
+        </div>
+      `;
+    } else if (data.vision) {
+      const dets = data.vision.detecciones || [];
+      if (dets.length > 0) {
+        const boxes = dets
+          .map(d => {
+            if (d.presente === false) {
+              return `<span class="op-badge alerta">${formatearElemento(d.clase)}: Faltante (No aprueba)</span>`;
+            }
+            return `<span class="op-chip">${formatearElemento(d.clase)} (${Math.round(d.confianza * 100)}%)</span>`;
+          })
+          .join('');
+        extraHtml = `<div class="op-chip-list">${boxes}</div>`;
+      }
+
+      if (data.vision.falta_foto && data.vision.folio) {
+        extraHtml += `
+          <div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--linea); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:0.8rem; color:#7f1d1d;"><strong>Revisión bloqueada:</strong> Adjunta una foto al tarjetón ${data.vision.folio} para aprobarlo.</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <label for="inp-foto-reparar-tarjeton" class="btn-c" style="margin-top:0; padding:0.34rem 0.68rem; font-size:0.78rem; cursor:pointer;">Subir Foto Ahora</label>
+              <input type="file" id="inp-foto-reparar-tarjeton" accept="image/*" hidden>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    let bloqueSugerenciaHtml = '';
+    if (data.sugerencia_asignacion) {
+      const sug = data.sugerencia_asignacion;
+      const fotoSug = fotoAgenteDataUrl || sug.foto || '';
+      sug.foto = fotoSug;
+
+      const thumbHtml = fotoSug
+        ? `<img src="${fotoSug}" alt="${sug.operadorNombre}" style="width:100%; height:100%; object-fit:cover;">`
+        : obtenerIniciales(sug.operadorNombre);
+
+      bloqueSugerenciaHtml = `
+        <div id="card-sugerencia-agente" style="margin-top:10px; padding:12px; background:var(--fondo); border:1px solid color-mix(in srgb, var(--c) 40%, var(--linea)); border-radius:8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="op-mini-avatar" id="sugerencia-thumb">${thumbHtml}</div>
+              <div style="font-size:0.84rem; line-height:1.35;">
+                <span class="op-badge neutro" style="margin-bottom:4px;">Pendiente de confirmación</span><br>
+                <strong>${sug.operadorNombre}</strong> (${sug.operadorId}) · Tarjetón <strong>${sug.folioLicencia}</strong> (${sug.licencia})<br>
+                <span style="color:var(--suave);">${sug.medio} · ${sug.tipoUnidad} · Unidad <strong>${sug.numeroEconomico}</strong> · ${sug.turno}</span><br>
+                <span style="font-size:0.76rem; color:${fotoSug ? '#14532d' : '#78350f'};" id="sugerencia-estado-foto">
+                  ${fotoSug ? '✓ Fotografía lista para el tarjetón' : '⚠ Sin fotografía (puedes subirla aquí antes o después de confirmar)'}
+                </span>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <label for="inp-foto-sugerencia" class="btn-ghost" style="margin-top:0; padding:0.38rem 0.68rem; font-size:0.78rem; cursor:pointer;">${fotoSug ? 'Cambiar Foto' : 'Subir Foto'}</label>
+              <input type="file" id="inp-foto-sugerencia" accept="image/*" hidden>
+              <button type="button" id="btn-confirmar-sugerencia" class="btn-c" style="margin-top:0; padding:0.42rem 0.85rem; font-size:0.82rem;">Confirmar Asignación</button>
+              <button type="button" id="btn-descartar-sugerencia" class="btn-ghost" style="margin-top:0; padding:0.38rem 0.65rem; font-size:0.78rem;">Descartar</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    salidaAgente.innerHTML = `
+      <div style="margin-bottom:6px;">${pasosHtml}</div>
+      <div><strong>${esErrorOAlerta ? 'Alerta:' : 'Resultado:'}</strong> ${data.respuesta}</div>
+      ${extraHtml}
+      ${bloqueSugerenciaHtml}
+    `;
+
+    // Handler para subir foto directamente cuando Verificar Tarjetón detecta que falta foto
+    if (data.vision && data.vision.falta_foto && data.vision.folio) {
+      const inpReparar = document.getElementById('inp-foto-reparar-tarjeton');
+      if (inpReparar) {
+        inpReparar.addEventListener('change', async () => {
+          const file = inpReparar.files && inpReparar.files[0];
+          if (!file) return;
+          try {
+            const nuevaFoto = await procesarFotoOperador(file);
+            const listaAsig = obtenerAsignaciones();
+            const itemAsig = listaAsig.find(a => a.folio === data.vision.folio);
+            if (itemAsig) {
+              itemAsig.foto = nuevaFoto;
+              guardarAsignaciones(listaAsig);
+
+              const listaOps = obtenerOperadores();
+              const itemOp = listaOps.find(o => o.id === itemAsig.operadorId);
+              if (itemOp) {
+                itemOp.foto = nuevaFoto;
+                guardarOperadores(listaOps);
+              }
+            }
+            refrescarTodo();
+            enviarAlAgente(`Verifica la credencial ${data.vision.folio}`);
+          } catch (err) {
+            mensajeBox.innerHTML = `<div class="aviso error">${err.message}</div>`;
+          }
+        });
+      }
+    }
+
+    // Handlers para la tarjeta de sugerencia antes de confirmar
+    if (data.sugerencia_asignacion) {
+      const sug = data.sugerencia_asignacion;
+      const inpFotoSug = document.getElementById('inp-foto-sugerencia');
+      const btnConfirmar = document.getElementById('btn-confirmar-sugerencia');
+      const btnDescartar = document.getElementById('btn-descartar-sugerencia');
+
+      if (inpFotoSug) {
+        inpFotoSug.addEventListener('change', async () => {
+          const file = inpFotoSug.files && inpFotoSug.files[0];
+          if (!file) return;
+          try {
+            const fotoProc = await procesarFotoOperador(file);
+            sug.foto = fotoProc;
+            const thumb = document.getElementById('sugerencia-thumb');
+            const estadoLbl = document.getElementById('sugerencia-estado-foto');
+            if (thumb) thumb.innerHTML = `<img src="${fotoProc}" alt="${sug.operadorNombre}" style="width:100%; height:100%; object-fit:cover;">`;
+            if (estadoLbl) {
+              estadoLbl.style.color = '#14532d';
+              estadoLbl.textContent = '✓ Fotografía lista para el tarjetón';
+            }
+          } catch (err) {
+            mensajeBox.innerHTML = `<div class="aviso error">${err.message}</div>`;
+          }
+        });
+      }
+
+      if (btnConfirmar) {
+        btnConfirmar.addEventListener('click', () => {
+          const asigs = obtenerAsignaciones();
+          const folioFinal = `CRED-OP-2026-${String(asigs.length + 1).padStart(3, '0')}`;
+          sug.folio = folioFinal;
+
+          asigs.unshift(sug);
+          guardarAsignaciones(asigs);
+
+          const ops = obtenerOperadores();
+          const op = ops.find(o => o.id === sug.operadorId);
+          if (op) {
+            op.estatus = 'En ruta';
+            if (sug.foto) op.foto = sug.foto;
+            guardarOperadores(ops);
+          }
+
+          limpiarFotoAgente();
+          refrescarTodo();
+
+          const urlCred = `{% url 'personal_operativo:credencial' %}?folio=${encodeURIComponent(folioFinal)}`;
+          const cardSug = document.getElementById('card-sugerencia-agente');
+          if (cardSug) {
+            cardSug.innerHTML = `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; font-size:0.84rem;">
+                <div>
+                  <span class="op-badge ok">Asignación confirmada</span>
+                  <strong style="margin-left:6px;">${folioFinal}</strong> · ${sug.operadorNombre} (${sug.medio} ${sug.numeroEconomico})
+                </div>
+                <a href="${urlCred}" class="btn-c" style="display:inline-block; margin-top:0; padding:0.36rem 0.75rem; font-size:0.78rem; text-decoration:none;">Ver Tarjetón →</a>
+              </div>
+            `;
+          }
+        });
+      }
+
+      if (btnDescartar) {
+        btnDescartar.addEventListener('click', () => {
+          salidaAgente.style.display = 'none';
+          salidaAgente.innerHTML = '';
+        });
+      }
+    }
+  }
+
+  formAgente.addEventListener('submit', (e) => {
+    e.preventDefault();
+    enviarAlAgente(inpPrompt.value);
+    inpPrompt.value = '';
+  });
+
+  document.querySelectorAll('[data-prompt]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = btn.getAttribute('data-prompt');
+      inpPrompt.value = p;
+      enviarAlAgente(p);
+    });
+  });
+
+  window.addEventListener('operadoresSincronizados', refrescarTodo);
+  refrescarTodo();
+});
+</script>
 {% endblock %}

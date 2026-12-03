@@ -165,8 +165,13 @@
       "direccion": "Cuatro Caminos <-> Tasqueña",
       "estacion_o_tramo": "Corredor Línea 2",
       "horario": "05:00 - 00:00",
+<<<<<<< HEAD
+      "estado": "BLOQUEADA",
+      "estado_label": "Bloqueada",
+=======
       "estado": "OPERATIVA",
       "estado_label": "Operativa",
+>>>>>>> origin/main
       "latitud": 19.4326,
       "longitud": -99.1332,
       "color": "#005EB8",
@@ -514,8 +519,13 @@
       "direccion": "Martín Carrera <-> Santa Anita",
       "estacion_o_tramo": "Corredor Línea 4",
       "horario": "05:00 - 00:00",
+<<<<<<< HEAD
+      "estado": "OPERATIVA",
+      "estado_label": "Operativa",
+=======
       "estado": "BLOQUEADA",
       "estado_label": "Bloqueada",
+>>>>>>> origin/main
       "latitud": 19.4394,
       "longitud": -99.1194,
       "color": "#6EC1E4",
@@ -4759,7 +4769,11 @@
       "descripcion": "[Estación: Pantitlán] Falla en equipo vial",
       "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
       "origen": "PANEL_WEB",
+<<<<<<< HEAD
+      "activa": false
+=======
       "activa": true
+>>>>>>> origin/main
     },
     {
       "id": 8,
@@ -4770,6 +4784,119 @@
       "descripcion": "Falla en equipo vial",
       "ruta_alterna": "[Agente Tráfico] Transbordo por Metrobús Línea 5, Metrobús Línea 6, Metro Línea 5.",
       "origen": "PANEL_WEB",
+<<<<<<< HEAD
+      "activa": false
+    },
+    {
+      "id": 9,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "FALLA_INFRAESTRUCTURA",
+      "tipo_label": "FALLA_INFRAESTRUCTURA",
+      "descripcion": "Falla en Linea 1, linea rosa por falla de vias",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": false
+    },
+    {
+      "id": 10,
+      "tramo_id": 24,
+      "tramo_texto": "[RTP] Corredor RTP 1 (Cuatro Caminos - Observatorio) (Cuatro Caminos <-> Observatorio)",
+      "tipo": "FALLA_UNIDAD",
+      "tipo_label": "FALLA_UNIDAD",
+      "descripcion": "Falla de unidad 23 en corredor RTP 1",
+      "ruta_alterna": "[Agente Tráfico] Transbordo por Metro Línea 7, Metro Línea 2, Metrobús Línea 7.",
+      "origen": "PANEL_WEB",
+      "activa": false
+    },
+    {
+      "id": 11,
+      "tramo_id": 2,
+      "tramo_texto": "[Metro] Línea 2 (Azul) (Cuatro Caminos <-> Tasqueña)",
+      "tipo": "FALLA_INFRAESTRUCTURA",
+      "tipo_label": "FALLA_INFRAESTRUCTURA",
+      "descripcion": "Falla de Infraestructura en Linea 2",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 1 (Cuatro Caminos - Observatorio) en paralelo (cubre 2 estaciones, p. ej. Cuatro Caminos, Tacuba) y transbordo por Metrobús Línea 2, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": true
+    },
+    {
+      "id": 12,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "ACCIDENTE_SIN_LESIONADOS",
+      "tipo_label": "ACCIDENTE_SIN_LESIONADOS",
+      "descripcion": "Prueba",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": true
+    },
+    {
+      "id": 13,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "ACCIDENTE_FALLECIDOS",
+      "tipo_label": "ACCIDENTE_FALLECIDOS",
+      "descripcion": "sfsfsfs",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": true
+    },
+    {
+      "id": 14,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "ACCIDENTE_FALLECIDOS",
+      "tipo_label": "ACCIDENTE_FALLECIDOS",
+      "descripcion": "Falla en Linea 1, linea rosa por falla de vias",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": true
+    },
+    {
+      "id": 15,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "ACCIDENTE_FALLECIDOS",
+      "tipo_label": "ACCIDENTE_FALLECIDOS",
+      "descripcion": "Falla de Infraestructura en Linea 2",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": true
+    },
+    {
+      "id": 16,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "ACCIDENTE_FALLECIDOS",
+      "tipo_label": "ACCIDENTE_FALLECIDOS",
+      "descripcion": "Falla en Linea 1, linea rosa por falla de vias",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": true
+    },
+    {
+      "id": 17,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "ACCIDENTE_FALLECIDOS",
+      "tipo_label": "ACCIDENTE_FALLECIDOS",
+      "descripcion": "Evento ACCIDENTE_FALLECIDOS registrado en Línea 1 (Rosa).",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+      "activa": true
+    },
+    {
+      "id": 18,
+      "tramo_id": 1,
+      "tramo_texto": "[Metro] Línea 1 (Rosa) (Pantitlán <-> Observatorio)",
+      "tipo": "ACCIDENTE_FALLECIDOS",
+      "tipo_label": "ACCIDENTE_FALLECIDOS",
+      "descripcion": "Falla de Infraestructura en Linea 2",
+      "ruta_alterna": "[Agente Tráfico] Habilitar Corredor RTP 6 (Chapultepec - San Lázaro) en paralelo (cubre 8 estaciones, p. ej. Balderas, Chapultepec, Cuauhtémoc, Insurgentes) y transbordo por Metrobús Línea 4, Metrobús Línea 3, Metrobús Línea 4.",
+      "origen": "PANEL_WEB",
+=======
+>>>>>>> origin/main
       "activa": true
     }
   ],
@@ -4799,6 +4926,10 @@
       "saldo_fmt": "210.00"
     }
   ],
+<<<<<<< HEAD
+  "next_incidencia_id": 19,
+=======
   "next_incidencia_id": 9,
+>>>>>>> origin/main
   "next_parada_id": 90000
 }

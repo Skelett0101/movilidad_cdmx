@@ -1,0 +1,292 @@
+{% extends 'core/panel.html' %}
+
+{% block contenido_depto %}
+{% include 'personal_operativo/vista/_store.html' %}
+
+<div class="op-top-bar">
+  <nav class="op-subnav" aria-label="Navegación de Personal Operativo">
+    <a href="{% url 'personal_operativo:panel' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 20v-6h6v6"/></svg>
+      Asignación de Unidades
+    </a>
+    <a href="{% url 'personal_operativo:operadores' %}" class="activo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Operadores y Licencias
+    </a>
+    <a href="{% url 'personal_operativo:credencial' %}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.2"/><path d="M14 10h5M14 14h4"/></svg>
+      Credencial / Tarjetón
+    </a>
+  </nav>
+
+  <div class="op-strip-kpis">
+    <div class="op-strip-kpi"><b id="kpi-total-ops">0</b><span>Plantilla</span></div>
+    <div class="op-strip-kpi"><b id="kpi-tipo-e">0</b><span>Tipo E</span></div>
+    <div class="op-strip-kpi"><b id="kpi-tipo-cb">0</b><span>Tipo C / B</span></div>
+    <div class="op-strip-kpi"><b id="kpi-sin-licencia">0</b><span>Sin licencia</span></div>
+  </div>
+</div>
+
+<div class="op-work-grid">
+  <section class="op-card">
+    <div class="op-card-head">
+      <div>
+        <h2>Asignar / Actualizar Licencia</h2>
+        <small>Selecciona el ID para consultar o registrar licencia</small>
+      </div>
+    </div>
+
+    <form id="form-operador">
+      <div class="op-form-row">
+        <div>
+          <label class="op-step-label" for="op-id"><span class="op-step-num">1</span>No. Empleado</label>
+          <select id="op-id" required>
+            <option value="">-- Elige ID --</option>
+          </select>
+        </div>
+        <div>
+          <label class="op-step-label" for="op-folio"><span class="op-step-num">2</span>Folio Tarjetón</label>
+          <input type="text" id="op-folio" placeholder="Ej. TARJ-CDMX-60120" required>
+        </div>
+      </div>
+
+      <label class="op-step-label" for="op-nombre"><span class="op-step-num">3</span>Nombre Completo del Operador</label>
+      <input type="text" id="op-nombre" placeholder="Se llena al elegir el ID" readonly required>
+
+      <div class="op-form-row">
+        <div>
+          <label class="op-step-label" for="op-licencia"><span class="op-step-num">4</span>Licencia</label>
+          <select id="op-licencia" required>
+            <option value="">-- Elige tipo --</option>
+            <option value="Tipo B">Tipo B</option>
+            <option value="Tipo C">Tipo C</option>
+            <option value="Tipo E">Tipo E</option>
+          </select>
+        </div>
+        <div>
+          <label class="op-step-label" for="op-vigencia"><span class="op-step-num">5</span>Vigencia</label>
+          <input type="date" id="op-vigencia" required>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+        <button type="submit" class="btn-c" style="padding:0.55rem 0.95rem; font-size:0.88rem;">Guardar Licencia</button>
+        <button type="button" id="btn-limpiar-op" class="btn-ghost" style="margin-top:14px;">Limpiar</button>
+      </div>
+    </form>
+    <div id="msg-operador"></div>
+  </section>
+
+  <section class="op-card">
+    <div class="op-card-head">
+      <div>
+        <h2>Padrón Interno de Personal Operativo</h2>
+        <small>Coordinado con RH (rh_empleado) · Asigna licencia para habilitar unidad</small>
+      </div>
+      <div style="min-width:220px;">
+        <input type="search" id="filtro-operadores" placeholder="Buscar operador, ID o sin licencia..." style="padding:0.4rem 0.65rem; font-size:0.84rem;">
+      </div>
+    </div>
+
+    <div class="tabla-wrap">
+      <table class="op-tabla">
+        <thead>
+          <tr>
+            <th>Operador</th>
+            <th>Folio Tarjetón</th>
+            <th>Licencia</th>
+            <th>Vigencia</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="tbody-operadores"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('form-operador');
+  const selId = document.getElementById('op-id');
+  const inpFolio = document.getElementById('op-folio');
+  const inpNombre = document.getElementById('op-nombre');
+  const selLicencia = document.getElementById('op-licencia');
+  const inpVigencia = document.getElementById('op-vigencia');
+  const btnLimpiar = document.getElementById('btn-limpiar-op');
+
+  const tbody = document.getElementById('tbody-operadores');
+  const msg = document.getElementById('msg-operador');
+  const filtroInput = document.getElementById('filtro-operadores');
+
+  function actualizarKPIsOps(lista) {
+    document.getElementById('kpi-total-ops').textContent = lista.length;
+    document.getElementById('kpi-tipo-e').textContent = lista.filter(o => o.licencia === 'Tipo E').length;
+    document.getElementById('kpi-tipo-cb').textContent = lista.filter(o => o.licencia === 'Tipo C' || o.licencia === 'Tipo B').length;
+    document.getElementById('kpi-sin-licencia').textContent = lista.filter(o => !tieneLicenciaAsignada(o)).length;
+  }
+
+  function poblarSelectorIds(lista) {
+    const valorPrevio = selId.value;
+    selId.innerHTML = '<option value="">-- Elige ID --</option>';
+
+    const ordenados = [...lista].sort((a, b) => a.id.localeCompare(b.id));
+    ordenados.forEach(op => {
+      const opt = document.createElement('option');
+      opt.value = op.id;
+      opt.textContent = tieneLicenciaAsignada(op) ? `${op.id} (${op.licencia})` : `${op.id} · Sin licencia`;
+      selId.appendChild(opt);
+    });
+
+    if (valorPrevio && lista.some(o => o.id === valorPrevio)) {
+      selId.value = valorPrevio;
+    }
+  }
+
+  function seleccionarEmpleadoPorId(idTarget) {
+    const op = obtenerOperadores().find(item => item.id === idTarget);
+    if (!op) {
+      inpNombre.value = '';
+      inpFolio.value = '';
+      selLicencia.value = '';
+      inpVigencia.value = '';
+      return;
+    }
+
+    inpNombre.value = op.nombre || '';
+    if (tieneLicenciaAsignada(op)) {
+      inpFolio.value = op.folioLicencia || '';
+      selLicencia.value = op.licencia || '';
+      inpVigencia.value = op.vigencia || '';
+    } else {
+      inpFolio.value = '';
+      selLicencia.value = '';
+      inpVigencia.value = '';
+    }
+  }
+
+  selId.addEventListener('change', () => {
+    msg.innerHTML = '';
+    seleccionarEmpleadoPorId(selId.value);
+    if (selId.value && !inpFolio.value) {
+      inpFolio.focus();
+    }
+  });
+
+  btnLimpiar.addEventListener('click', () => {
+    selId.value = '';
+    inpNombre.value = '';
+    inpFolio.value = '';
+    selLicencia.value = '';
+    inpVigencia.value = '';
+    msg.innerHTML = '';
+  });
+
+  function renderOperadores() {
+    const lista = obtenerOperadores();
+    actualizarKPIsOps(lista);
+    poblarSelectorIds(lista);
+
+    const termino = (filtroInput.value || '').trim().toLowerCase();
+    const filtrados = lista.filter(op => {
+      const textoLic = tieneLicenciaAsignada(op) ? op.licencia.toLowerCase() : 'sin licencia';
+      return (
+        op.nombre.toLowerCase().includes(termino) ||
+        op.id.toLowerCase().includes(termino) ||
+        (op.puesto || '').toLowerCase().includes(termino) ||
+        textoLic.includes(termino) ||
+        (op.folioLicencia || '').toLowerCase().includes(termino)
+      );
+    });
+
+    tbody.innerHTML = '';
+    if (filtrados.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--suave); padding:20px;">Sin operadores que coincidan con el filtro.</td></tr>';
+      return;
+    }
+
+    filtrados.forEach((op) => {
+      const conLicencia = tieneLicenciaAsignada(op);
+      const vigente = conLicencia && licenciaEstaVigente(op.vigencia);
+
+      const celdaFolio = conLicencia
+        ? `<span style="font-size:.82rem;">${op.folioLicencia}</span>`
+        : `<span style="font-size:.8rem; color:var(--suave); font-style:italic;">Sin folio asignado</span>`;
+
+      const celdaLicencia = conLicencia
+        ? `<span class="op-badge solido">${op.licencia}</span>`
+        : `<span class="op-badge neutro">Sin licencia</span>`;
+
+      const celdaVigencia = conLicencia
+        ? `<span>${op.vigencia}</span><span class="op-badge ${vigente ? 'ok' : 'alerta'}" style="margin-left:4px;">${vigente ? 'Vigente' : 'Vencida'}</span>`
+        : `<span style="font-size:.8rem; color:var(--suave);">Pendiente</span>`;
+
+      const celdaEstado = !conLicencia
+        ? `<span style="font-size:.82rem; color:var(--suave);">En espera de licencia</span>`
+        : (vigente ? op.estatus : 'Bloqueado');
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>
+          <div class="op-user-cell">
+            <div class="op-mini-avatar">${obtenerIniciales(op.nombre)}</div>
+            <div>
+              <strong>${op.nombre}</strong><br>
+              <span style="font-size:.76rem; color:var(--suave);">${op.id} · ${op.puesto || 'Operador'}</span>
+            </div>
+          </div>
+        </td>
+        <td>${celdaFolio}</td>
+        <td>${celdaLicencia}</td>
+        <td>${celdaVigencia}</td>
+        <td style="font-size:.84rem;">${celdaEstado}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  filtroInput.addEventListener('input', renderOperadores);
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = selId.value;
+    if (!id) return;
+
+    const nombre = inpNombre.value.trim();
+    const licencia = selLicencia.value;
+    const folioLicencia = inpFolio.value.trim().toUpperCase();
+    const vigencia = inpVigencia.value;
+    const vigente = licenciaEstaVigente(vigencia);
+
+    const lista = obtenerOperadores();
+    const asignaciones = obtenerAsignaciones();
+    const enRuta = asignaciones.some(a => a.operadorId === id);
+    const existente = lista.find(o => o.id === id);
+
+    const nuevoEstatus = !vigente
+      ? 'Licencia vencida'
+      : (enRuta ? 'En ruta' : 'Disponible');
+
+    if (existente) {
+      existente.nombre = nombre;
+      existente.licencia = licencia;
+      existente.folioLicencia = folioLicencia;
+      existente.vigencia = vigencia;
+      existente.estatus = nuevoEstatus;
+    }
+
+    guardarOperadores(lista);
+    selId.value = '';
+    inpNombre.value = '';
+    inpFolio.value = '';
+    selLicencia.value = '';
+    inpVigencia.value = '';
+    msg.innerHTML = `<div class="aviso">Licencia <strong>${licencia}</strong> guardada para <strong>${id} · ${nombre}</strong>.</div>`;
+    renderOperadores();
+  });
+
+  window.addEventListener('operadoresSincronizados', renderOperadores);
+  renderOperadores();
+});
+</script>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends 'mant_flota/vista/base_flota.html' %}
+{% block seccion %}
+<h2>Inventario de material</h2>
+
+<div class="kpis">
+  <div class="kpi"><b>{{ filas|length }}</b>Materiales registrados</div>
+  <div class="kpi"><b>{{ bajo_minimo }}</b>Bajo el mínimo</div>
+  <div class="kpi"><b>${{ valor_total|floatformat:2 }}</b>Valor del inventario</div>
+</div>
+
+<div class="tabla-wrap">
+  <table class="tabla">
+    <thead>
+      <tr><th>Clave</th><th>Material</th><th class="num">Existencia</th><th class="num">Mínimo</th><th class="num">Faltante</th><th class="num">Costo unitario</th><th class="num">Valor</th></tr>
+    </thead>
+    <tbody>
+      {% for m in filas %}
+      <tr>
+        <td>{{ m.clave }}</td>
+        <td>{{ m.nombre }}</td>
+        <td class="num">{{ m.existencia }} {{ m.unidad }}</td>
+        <td class="num">{{ m.minimo }}</td>
+        <td class="num">{% if m.faltante %}<span class="vencida">{{ m.faltante }}</span>{% else %}—{% endif %}</td>
+        <td class="num">${{ m.costo|floatformat:2 }}</td>
+        <td class="num">${{ m.valor|floatformat:2 }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="vacio">El inventario está vacío. Da de alta el primer material.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% if filas %}
+    <tfoot><tr><th colspan="6">Valor total</th><th class="num">${{ valor_total|floatformat:2 }}</th></tr></tfoot>
+    {% endif %}
+  </table>
+</div>
+
+<section class="bloque">
+  <h3>Dar de alta material</h3>
+  <form method="post" class="campos">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="alta">
+    <div><label for="clave">Clave</label><input id="clave" name="clave" required placeholder="MAT-001"></div>
+    <div><label for="nombre">Nombre</label><input id="nombre" name="nombre" required placeholder="Balata de freno"></div>
+    <div><label for="unidad_medida">Unidad</label><input id="unidad_medida" name="unidad" placeholder="pza"></div>
+    <div><label for="existencia">Existencia inicial</label><input id="existencia" type="number" name="existencia" min="0" step="1" value="0"></div>
+    <div><label for="minimo">Mínimo</label><input id="minimo" type="number" name="minimo" min="0" step="1" value="0"></div>
+    <div><label for="costo">Costo unitario</label><input id="costo" type="number" name="costo" min="0" step="0.01" placeholder="0.00"></div>
+    <button class="btn-c" type="submit">Agregar al inventario</button>
+  </form>
+</section>
+
+{% if materiales %}
+<section class="bloque">
+  <h3>Registrar entrada</h3>
+  <form method="post" class="campos">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="entrada">
+    <div>
+      <label for="material">Material</label>
+      <select id="material" name="clave" required>
+        {% for m in materiales %}<option value="{{ m.clave }}">{{ m.nombre }} ({{ m.existencia }} {{ m.unidad }})</option>{% endfor %}
+      </select>
+    </div>
+    <div><label for="cantidad-entrada">Cantidad que llega</label><input id="cantidad-entrada" type="number" name="cantidad" min="1" step="1" value="1" required></div>
+    <button class="btn-c" type="submit">Registrar entrada</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="bloque">
+  <h3>Movimientos recientes</h3>
+  <div class="tabla-wrap">
+    <table class="tabla">
+      <thead><tr><th>Fecha</th><th>Movimiento</th><th>Material</th><th class="num">Cantidad</th><th>Orden</th><th>Usuario</th></tr></thead>
+      <tbody>
+        {% for mov in movimientos %}
+        <tr>
+          <td>{% if mov.cuando %}{{ mov.cuando|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+          <td>{{ mov.tipo }}</td>
+          <td>{{ mov.nombre }}</td>
+          <td class="num">{{ mov.cantidad }} {{ mov.unidad }}</td>
+          <td>{{ mov.folio }}</td>
+          <td>{{ mov.usuario }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="vacio">Todavía no hay entradas ni salidas de material.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
