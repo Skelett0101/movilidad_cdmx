@@ -11,8 +11,5 @@ urlpatterns = [
     path("api/tramo/toggle/", views.api_toggle_tramo, name="api_toggle_tramo"),
     path("api/estado-red/", views.api_estado_red, name="api_estado_red"),
     path("api/yolo-alerta/", views.api_yolo_alerta, name="api_yolo_alerta"),
-<<<<<<< HEAD
     path("recargas/procesar/", procesar_recarga, name="procesar_recarga"),
-=======
->>>>>>> origin/main
 ]
