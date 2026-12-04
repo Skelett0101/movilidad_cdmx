@@ -1,0 +1,675 @@
+{% extends 'core/panel.html' %}
+
+{% block contenido_depto %}
+<style>
+  .infra-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    margin-bottom: 1.5rem;
+    min-width: 0;
+    width: 100%;
+  }
+  .infra-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-radius: 12px;
+    background: rgba(128, 128, 128, 0.08);
+    border: 1px solid rgba(128, 128, 128, 0.22);
+    align-items: center;
+    justify-content: space-between;
+  }
+  .infra-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .infra-tab {
+    text-decoration: none;
+    padding: 0.5rem 0.85rem;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.86rem;
+    color: inherit;
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    background: rgba(128, 128, 128, 0.06);
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .infra-tab:hover {
+    border-color: #76b91b;
+  }
+  .infra-tab.active {
+    background: #76b91b;
+    color: #111;
+    border-color: #76b91b;
+  }
+  .infra-flash {
+    padding: 0.75rem 1rem;
+    border-radius: 10px;
+    background: rgba(118, 185, 27, 0.18);
+    border: 1px solid #76b91b;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  /* Notificación flotante siempre visible en pantalla */
+  .infra-toast {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    z-index: 9999;
+    max-width: 420px;
+    padding: 0.9rem 1.1rem;
+    border-radius: 12px;
+    background: #16191b;
+    color: #f3f4f6;
+    border: 1.5px solid #76b91b;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.4;
+    animation: infraToastIn 0.2s ease-out;
+  }
+  .infra-toast-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #76b91b;
+    color: #111;
+    font-weight: 800;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .infra-toast-close {
+    background: transparent;
+    border: none;
+    color: #9ca3af;
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 0.2rem;
+  }
+  .infra-toast-close:hover {
+    color: #fff;
+  }
+  @keyframes infraToastIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .infra-grid-kpi {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+    gap: 0.8rem;
+  }
+  .infra-kpi {
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    background: rgba(128, 128, 128, 0.08);
+    border: 1px solid rgba(128, 128, 128, 0.22);
+    min-width: 0;
+  }
+  .infra-kpi-label {
+    font-size: 0.8rem;
+    opacity: 0.8;
+    margin-bottom: 0.3rem;
+  }
+  .infra-kpi-val {
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: #76b91b;
+    word-break: break-word;
+  }
+  .infra-card {
+    padding: 1.15rem;
+    border-radius: 12px;
+    background: rgba(128, 128, 128, 0.07);
+    border: 1px solid rgba(128, 128, 128, 0.22);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .infra-card h3 {
+    margin-top: 0;
+    margin-bottom: 0.85rem;
+    font-size: 1.05rem;
+  }
+  .infra-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 0.85rem;
+  }
+  .infra-card-header h3 {
+    margin: 0;
+  }
+  .infra-two-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    min-width: 0;
+  }
+  .infra-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.8rem;
+  }
+  .infra-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-bottom: 0.8rem;
+    min-width: 0;
+  }
+  .infra-form-grid .infra-form-group {
+    margin-bottom: 0;
+  }
+  .infra-form-group label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    opacity: 0.92;
+  }
+  .infra-input, .infra-select, .infra-textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid rgba(128, 128, 128, 0.38);
+    background: rgba(128, 128, 128, 0.12);
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.88rem;
+    box-sizing: border-box;
+  }
+  .infra-select option {
+    background: #1e2022;
+    color: #f3f4f6;
+  }
+  /* Fila adaptable para cantidad + botón sin desbordar tarjetas */
+  .infra-qty-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: stretch;
+    width: 100%;
+    min-width: 0;
+  }
+  .infra-qty-row .infra-input {
+    flex: 1 1 64px;
+    min-width: 64px;
+  }
+  .infra-qty-row .infra-btn {
+    flex: 2 1 115px;
+    min-width: 0;
+    padding: 0.52rem 0.65rem;
+    font-size: 0.82rem;
+  }
+  .infra-comp-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-top: 0.4rem;
+  }
+  .infra-comp-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+    align-items: center;
+    padding: 0.6rem 0.7rem;
+    border-radius: 9px;
+    background: rgba(128, 128, 128, 0.08);
+    border: 1px solid rgba(128, 128, 128, 0.22);
+  }
+  @media (max-width: 720px) {
+    .infra-comp-row {
+      grid-template-columns: 1fr;
+    }
+  }
+  .infra-pedido-box {
+    font-size: 0.84rem;
+    padding: 0.52rem 0.65rem;
+    border-radius: 7px;
+    background: rgba(59, 130, 246, 0.14);
+    border: 1px solid rgba(59, 130, 246, 0.38);
+    line-height: 1.35;
+  }
+  .infra-btn {
+    padding: 0.58rem 1rem;
+    border-radius: 8px;
+    border: none;
+    background: #76b91b;
+    color: #111;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 0.88rem;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    box-sizing: border-box;
+  }
+  .infra-btn:hover {
+    filter: brightness(1.07);
+  }
+  .infra-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+  .infra-btn-sec {
+    padding: 0.45rem 0.8rem;
+    border-radius: 7px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    background: rgba(128, 128, 128, 0.12);
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.82rem;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .infra-btn-danger {
+    padding: 0.35rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid rgba(220, 53, 69, 0.5);
+    background: rgba(220, 53, 69, 0.18);
+    color: #ff7b88;
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+  .infra-btn-danger:hover {
+    background: rgba(220, 53, 69, 0.35);
+    color: #fff;
+  }
+  .infra-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .infra-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+  }
+  .infra-table th, .infra-table td {
+    padding: 0.6rem 0.65rem;
+    text-align: left;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+    vertical-align: top;
+  }
+  .infra-table th {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    opacity: 0.82;
+    white-space: nowrap;
+  }
+  .infra-status-select {
+    min-width: 145px;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.82rem;
+  }
+  .badge {
+    display: inline-block;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .badge-green { background: rgba(118, 185, 27, 0.22); color: #8ce01d; border: 1px solid rgba(118, 185, 27, 0.5); }
+  .badge-amber { background: rgba(245, 158, 11, 0.22); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); }
+  .badge-blue  { background: rgba(59, 130, 246, 0.22); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.5); }
+  .badge-gray  { background: rgba(156, 163, 175, 0.22); color: #d1d5db; border: 1px solid rgba(156, 163, 175, 0.4); }
+
+  /* Estilos de mensajes en la Bandeja */
+  .infra-inbox-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    margin-top: 0.75rem;
+  }
+  .infra-inbox-item {
+    padding: 0.8rem 0.9rem;
+    border-radius: 10px;
+    background: rgba(128, 128, 128, 0.09);
+    border: 1px solid rgba(128, 128, 128, 0.25);
+  }
+  .infra-inbox-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+  }
+  .infra-inbox-body {
+    font-size: 0.83rem;
+    line-height: 1.45;
+    white-space: pre-line;
+    opacity: 0.9;
+    margin: 0.35rem 0 0.65rem 0;
+  }
+  .infra-inbox-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.45rem;
+  }
+  .infra-btn-done {
+    padding: 0.35rem 0.7rem;
+    border-radius: 6px;
+    border: 1px solid rgba(118, 185, 27, 0.55);
+    background: rgba(118, 185, 27, 0.2);
+    color: #8ce01d;
+    font-weight: 700;
+    font-size: 0.78rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .infra-btn-done:hover {
+    background: #76b91b;
+    color: #111;
+  }
+</style>
+
+<div class="infra-wrap" id="infra-main-wrap">
+  {{ bandeja_pendientes|json_script:"infra-bandeja-json" }}
+  {{ bandeja_completados|json_script:"infra-bandeja-comp-json" }}
+
+  <nav class="infra-nav">
+    <div class="infra-nav-links">
+      <a href="/infraestructura/" class="infra-tab {% if seccion_activa == 'panel' %}active{% endif %}">
+        Panel General
+      </a>
+      <a href="/infraestructura/horarios/" class="infra-tab {% if seccion_activa == 'horarios' %}active{% endif %}">
+        Fechas y Horarios
+      </a>
+      <a href="/infraestructura/costos/" class="infra-tab {% if seccion_activa == 'costos' %}active{% endif %}">
+        Costos, Materiales y Maquinaria
+      </a>
+      <a href="/infraestructura/reportes/" class="infra-tab {% if seccion_activa == 'reportes' %}active{% endif %}">
+        Reportes de Acciones
+      </a>
+      <a href="/infraestructura/personal/" class="infra-tab {% if seccion_activa == 'personal' %}active{% endif %}">
+        Personal a Cargo
+      </a>
+    </div>
+    <form method="post" action="/infraestructura/" style="margin:0;">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="reset_demo">
+      <button type="submit" class="infra-btn-sec" title="Restaurar los datos iniciales de demostración">
+        Restaurar demo
+      </button>
+    </form>
+  </nav>
+
+  {% if mensaje_flash %}
+    <div class="infra-flash" id="infra-flash-banner">{{ mensaje_flash }}</div>
+  {% endif %}
+
+  {% block modulo_infra %}{% endblock %}
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const wrap = document.getElementById("infra-main-wrap");
+    if (!wrap) return;
+
+    let toastTimer = null;
+
+    function mostrarNotificacionFlotante() {
+      const flashEl = wrap.querySelector("#infra-flash-banner");
+      const previo = document.getElementById("infra-toast-flotante");
+      if (previo) previo.remove();
+      if (toastTimer) clearTimeout(toastTimer);
+
+      if (!flashEl || !flashEl.textContent.trim()) return;
+
+      const toast = document.createElement("div");
+      toast.id = "infra-toast-flotante";
+      toast.className = "infra-toast";
+
+      const icono = document.createElement("span");
+      icono.className = "infra-toast-badge";
+      icono.textContent = "✓";
+
+      const texto = document.createElement("div");
+      texto.style.flex = "1";
+      texto.textContent = flashEl.textContent.trim();
+
+      const btnCerrar = document.createElement("button");
+      btnCerrar.type = "button";
+      btnCerrar.className = "infra-toast-close";
+      btnCerrar.setAttribute("aria-label", "Cerrar aviso");
+      btnCerrar.textContent = "×";
+      btnCerrar.onclick = function () {
+        toast.remove();
+      };
+
+      toast.appendChild(icono);
+      toast.appendChild(texto);
+      toast.appendChild(btnCerrar);
+      document.body.appendChild(toast);
+
+      toastTimer = setTimeout(function () {
+        if (toast.parentElement) toast.remove();
+      }, 5000);
+    }
+
+    mostrarNotificacionFlotante();
+
+    // 1. Ocultar el formulario inferior "Enviar notificación"
+    document.querySelectorAll("button").forEach(function (btn) {
+      if (btn.textContent.trim().toLowerCase() === "enviar notificación") {
+        const form = btn.closest("form");
+        const card = form ? form.parentElement : null;
+        if (card && !card.textContent.includes("Bandeja")) {
+          card.style.display = "none";
+        }
+      }
+    });
+
+    // 2. Renderizar mensajes en la Bandeja con botones "Completado" y "Eliminar"
+    function renderizarBandeja() {
+      const pendEl = document.getElementById("infra-bandeja-json");
+      const compEl = document.getElementById("infra-bandeja-comp-json");
+      if (!pendEl) return;
+
+      const pendientes = JSON.parse(pendEl.textContent || "[]");
+      const completados = JSON.parse((compEl && compEl.textContent) || "[]");
+
+      let tituloBandeja = null;
+      document.querySelectorAll("h1, h2, h3, h4").forEach(function (h) {
+        if (!tituloBandeja && h.textContent.trim().toLowerCase().startsWith("bandeja")) {
+          tituloBandeja = h;
+        }
+      });
+
+      const tarjetaBandeja = tituloBandeja
+        ? tituloBandeja.parentElement
+        : (wrap.parentElement && wrap.parentElement.nextElementSibling);
+
+      if (!tarjetaBandeja) return;
+
+      let contenedor = tarjetaBandeja.querySelector("#infra-bandeja-dinamica");
+      if (!contenedor) {
+        Array.from(tarjetaBandeja.children).forEach(function (child) {
+          if (child !== tituloBandeja) child.remove();
+        });
+        contenedor = document.createElement("div");
+        contenedor.id = "infra-bandeja-dinamica";
+        tarjetaBandeja.appendChild(contenedor);
+      }
+
+      if (tituloBandeja) {
+        tituloBandeja.innerHTML =
+          'Bandeja de entrada <span class="badge badge-green" style="margin-left:0.4rem;">' +
+          pendientes.length + " pendientes</span>";
+      }
+
+      const csrfInput = wrap.querySelector("input[name='csrfmiddlewaretoken']");
+      const csrfToken = csrfInput ? csrfInput.value : "";
+
+      let html = '<div class="infra-inbox-list">';
+      if (pendientes.length === 0) {
+        html += '<div style="padding:0.85rem; border-radius:9px; opacity:0.78; font-size:0.86rem; border:1px dashed rgba(128,128,128,0.35);">No tienes mensajes pendientes en tu bandeja de entrada.</div>';
+      } else {
+        pendientes.forEach(function (m) {
+          const remitente = (m.de_nombre || "Departamento").replace(/</g, "<");
+          const asunto = (m.asunto || "Mensaje").replace(/</g, "<");
+          const detalle = (m.detalle || "").replace(/</g, "<");
+          const fecha = (m.fecha || "").replace(/</g, "<");
+
+          html +=
+            '<div class="infra-inbox-item">' +
+              '<div class="infra-inbox-head">' +
+                '<span class="badge badge-blue">De: ' + remitente + '</span>' +
+                '<small style="opacity:0.75;">' + fecha + '</small>' +
+              '</div>' +
+              '<div style="font-weight:700; font-size:0.9rem;">' + asunto + '</div>' +
+              '<div class="infra-inbox-body">' + detalle + '</div>' +
+              '<div class="infra-inbox-actions">' +
+                '<form method="post" class="infra-form-bandeja" style="margin:0;">' +
+                  '<input type="hidden" name="csrfmiddlewaretoken" value="' + csrfToken + '">' +
+                  '<input type="hidden" name="accion" value="completar_mensaje">' +
+                  '<input type="hidden" name="msg_uid" value="' + m.uid + '">' +
+                  '<button type="submit" class="infra-btn-done">✓ Completado</button>' +
+                '</form>' +
+                '<form method="post" class="infra-form-bandeja" style="margin:0;">' +
+                  '<input type="hidden" name="csrfmiddlewaretoken" value="' + csrfToken + '">' +
+                  '<input type="hidden" name="accion" value="eliminar_mensaje">' +
+                  '<input type="hidden" name="msg_uid" value="' + m.uid + '">' +
+                  '<button type="submit" class="infra-btn-danger">Eliminar</button>' +
+                '</form>' +
+              '</div>' +
+            '</div>';
+        });
+      }
+      html += "</div>";
+
+      if (completados.length > 0) {
+        html +=
+          '<details style="margin-top:0.9rem; font-size:0.82rem; opacity:0.88;">' +
+            '<summary style="cursor:pointer; font-weight:600;">Mensajes completados (' + completados.length + ')</summary>' +
+            '<div class="infra-inbox-list" style="margin-top:0.5rem;">';
+        completados.forEach(function (c) {
+          const rem = (c.de_nombre || "Departamento").replace(/</g, "<");
+          const asu = (c.asunto || "Mensaje").replace(/</g, "<");
+          html +=
+            '<div style="padding:0.55rem 0.7rem; border-radius:8px; background:rgba(128,128,128,0.06); border:1px solid rgba(128,128,128,0.18); display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">' +
+              '<div><strong>' + rem + ':</strong> ' + asu + ' <span class="badge badge-gray">Completado</span></div>' +
+              '<form method="post" class="infra-form-bandeja" style="margin:0;">' +
+                '<input type="hidden" name="csrfmiddlewaretoken" value="' + csrfToken + '">' +
+                '<input type="hidden" name="accion" value="eliminar_mensaje">' +
+                '<input type="hidden" name="msg_uid" value="' + c.uid + '">' +
+                '<button type="submit" class="infra-btn-danger">Eliminar</button>' +
+              '</form>' +
+            '</div>';
+        });
+        html += "</div></details>";
+      }
+
+      contenedor.innerHTML = html;
+    }
+
+    renderizarBandeja();
+
+    function actualizarContenedorDesdeHTML(htmlText) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlText, "text/html");
+      const nuevoWrap = doc.getElementById("infra-main-wrap");
+      if (!nuevoWrap) return false;
+
+      wrap.innerHTML = nuevoWrap.innerHTML;
+
+      wrap.querySelectorAll("script:not([type='application/json'])").forEach(function (oldScript) {
+        const newScript = document.createElement("script");
+        newScript.textContent = oldScript.textContent;
+        oldScript.replaceWith(newScript);
+      });
+
+      renderizarBandeja();
+      mostrarNotificacionFlotante();
+      return true;
+    }
+
+    async function enviarFormularioAsync(form) {
+      const botones = form.querySelectorAll("button[type='submit']");
+      botones.forEach(b => b.disabled = true);
+
+      try {
+        const urlDestino = form.getAttribute("action") || window.location.href;
+        const respuesta = await fetch(urlDestino, {
+          method: "POST",
+          body: new FormData(form),
+          credentials: "same-origin",
+        });
+
+        if (respuesta.ok) {
+          const html = await respuesta.text();
+          if (actualizarContenedorDesdeHTML(html)) {
+            return;
+          }
+        }
+        form.submit();
+      } catch (err) {
+        form.submit();
+      } finally {
+        botones.forEach(b => b.disabled = false);
+      }
+    }
+
+    document.addEventListener("submit", function (e) {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      if (!wrap.contains(form) && !form.classList.contains("infra-form-bandeja")) return;
+      if ((form.method || "get").toLowerCase() !== "post") return;
+
+      e.preventDefault();
+      enviarFormularioAsync(form);
+    });
+
+    wrap.addEventListener("click", async function (e) {
+      const enlace = e.target.closest("a.infra-ajax-link");
+      if (!enlace) return;
+
+      e.preventDefault();
+      try {
+        const respuesta = await fetch(enlace.href, { credentials: "same-origin" });
+        if (respuesta.ok) {
+          const html = await respuesta.text();
+          if (actualizarContenedorDesdeHTML(html)) {
+            window.history.replaceState({}, "", enlace.href);
+            return;
+          }
+        }
+        window.location.href = enlace.href;
+      } catch (err) {
+        window.location.href = enlace.href;
+      }
+    });
+  });
+</script>
+{% endblock %}

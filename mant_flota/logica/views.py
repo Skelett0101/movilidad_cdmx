@@ -1,26 +1,26 @@
-"""LÓGICA de Mantenimiento de flota.
-
-Ingeniería sólo manda el reporte: aquí se abre la orden de trabajo y se deciden
-el medio, la importancia, el tipo, la unidad, el responsable y las fechas.
-También se administran las unidades, el inventario de material, los costos y los
-reportes de consumido, faltante y entrega de unidad. La pantalla (HTML) va en
-../vista/.
-"""
+"""LÓGICA de Mantenimiento de flota (en memoria, sin SQL)."""
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.db import transaction
-from django.shortcuts import get_object_or_404, redirect, render
+from django.http import Http404
+from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from core.decorators import rol_requerido
 from core.departamentos import DEPARTAMENTOS
 from core.notificaciones import enviar, leer, marcar_leida
-from recursos_humanos.logica.models import Empleado
 
 from . import datos
-from .models import Material, Movimiento, Orden, OrdenMaterial, Unidad
+from . import models
+from .models import (
+    Unidad, Material, Orden, OrdenMaterial, Movimiento,
+    todas_unidades, unidad_por_numero, existe_unidad,
+    todos_materiales, material_por_clave, existe_material,
+    todas_ordenes, orden_por_folio, ordenes_filtradas, nuevo_folio,
+    agregar_unidad, agregar_material, agregar_orden,
+    todos_empleados, empleado_por_id, todos_movimientos,
+)
 
 ROL = 'flota'
 
@@ -80,7 +80,6 @@ def _fecha(valor):
 
 
 def _dinero(valor):
-    """Importe con signo delante: -$1200.00 en vez de $-1200.00."""
     if valor is None:
         return '—'
     signo = '+' if valor > 0 else ('-' if valor < 0 else '')
@@ -92,29 +91,26 @@ def _usuario(request):
 
 
 def _empleados():
-    return Empleado.objects.filter(estatus='activo').order_by('nombre', 'apellidos')
+    return todos_empleados()
 
 
 def _empleado_de(valor):
-    valor = _texto(valor, 10)
-    return Empleado.objects.filter(pk=valor).first() if valor.isdigit() else None
+    return empleado_por_id(valor)
 
 
 def _unidad_de(request, informacion=None):
-    """La unidad que se eligió en el formulario, o None si no existe."""
     informacion = informacion or {}
     numero = _texto(request.POST.get('unidad') or informacion.get('unidad'), 20)
     if not numero:
         messages.error(request, 'Elige la unidad a la que corresponde el reporte.')
         return None
-    unidad = Unidad.objects.filter(pk=numero).first()
+    unidad = unidad_por_numero(numero)
     if unidad is None:
         messages.error(request, f'La unidad {numero} no está registrada. Dala de alta en Unidades.')
     return unidad
 
 
 def _resumen_reporte(mensaje):
-    """Arma el texto de la falla con lo que haya mandado Ingeniería."""
     informacion = (mensaje or {}).get('datos') or {}
     partes = []
     for clave in ('motivo', 'descripcion', 'falla', 'observaciones'):
@@ -125,24 +121,25 @@ def _resumen_reporte(mensaje):
 
 
 def _bitacora(orden):
+    pasos = sorted(orden.bitacora, key=lambda p: p.fecha or timezone.now(), reverse=True)
     return [{
         'cuando': paso.fecha,
         'usuario': paso.usuario or '—',
         'estatus': datos.etiqueta(datos.ESTATUS, paso.estatus),
         'nota': paso.nota,
-    } for paso in orden.bitacora.order_by('-fecha')]
+    } for paso in pasos]
 
 
 def _materiales(orden):
     return [{
-        'id': linea.pk,
-        'clave': linea.clave_id,
-        'nombre': linea.clave.nombre,
-        'unidad': linea.clave.unidad,
+        'id': linea.id,
+        'clave': linea.clave.clave if linea.clave else '',
+        'nombre': linea.clave.nombre if linea.clave else '',
+        'unidad': linea.clave.unidad if linea.clave else '',
         'cantidad': linea.cantidad,
         'costo_unitario': linea.costo_unitario,
         'total': linea.total,
-    } for linea in orden.materiales.select_related('clave')]
+    } for linea in orden.materiales]
 
 
 # --- Reportes recibidos de Ingeniería ---------------------------------------
@@ -154,26 +151,29 @@ def panel(request):
         if accion == 'abrir':
             return _abrir_orden(request)
         if accion == 'nueva':
-            # Aviso que llegó por radio, teléfono o en persona, sin pasar por el buzón.
             return _crear_orden(request)
 
-    por_origen = dict(Orden.objects.exclude(origen='').values_list('origen', 'folio'))
+    por_origen = {}
+    for orden in todas_ordenes():
+        if orden.origen:
+            por_origen[orden.origen] = orden.folio
+
     recibidos = []
     for mensaje in leer(ROL):
         mensaje['de_nombre'] = DEPARTAMENTOS.get(mensaje.get('de'), {}).get('nombre', mensaje.get('de'))
         mensaje['folio'] = por_origen.get(mensaje['id'], '')
         recibidos.append(mensaje)
 
-    abiertas = Orden.objects.exclude(estatus__in=datos.CERRADOS)
+    abiertas = [o for o in todas_ordenes() if o.estatus not in datos.CERRADOS]
     extra = {
         'recibidos': recibidos,
         'pendientes': [m for m in recibidos if not m['folio']],
         'unidades': [{
             'numero_economico': unidad.numero_economico,
             'tipo_nombre': datos.etiqueta(datos.TIPOS_UNIDAD, unidad.tipo),
-        } for unidad in Unidad.objects.all()],
-        'kpi_abiertas': abiertas.count(),
-        'kpi_taller': Orden.objects.filter(estatus='en_proceso').count(),
+        } for unidad in todas_unidades()],
+        'kpi_abiertas': len(abiertas),
+        'kpi_taller': sum(1 for o in todas_ordenes() if o.estatus == 'en_proceso'),
         'kpi_vencidas': sum(1 for orden in abiertas if datos.vencida(orden)),
         'kpi_faltantes': len(datos.faltantes()),
     }
@@ -190,7 +190,6 @@ def _abrir_orden(request):
 
 
 def _crear_orden(request, origen=None):
-    """Da de alta la orden con la clasificación que decide flota."""
     origen = origen or {}
     informacion = origen.get('datos') or {}
     unidad = _unidad_de(request, informacion)
@@ -199,30 +198,30 @@ def _crear_orden(request, origen=None):
 
     usuario = _usuario(request)
     folio = datos.nuevo_folio()
-    with transaction.atomic():
-        orden = Orden.objects.create(
-            folio=folio,
-            unidad=unidad,
-            origen=origen.get('id', ''),
-            origen_asunto=_texto(origen.get('asunto'), 120),
-            linea=_texto(request.POST.get('linea') or informacion.get('linea'), 20) or unidad.linea,
-            estacion=_texto(request.POST.get('estacion') or informacion.get('estacion'), 60),
-            falla=_texto(request.POST.get('falla') or _resumen_reporte(origen), 400),
-            medio=_opcion(request.POST.get('medio'), datos.MEDIOS),
-            importancia=_opcion(request.POST.get('importancia'), datos.IMPORTANCIAS),
-            tipo=_opcion(request.POST.get('tipo'), datos.TIPOS),
-            estatus='recibido',
-            responsable=_empleado_de(request.POST.get('responsable')),
-            presupuesto=_decimal(request.POST.get('presupuesto')),
-            fecha_reporte=timezone.now(),
-            fecha_compromiso=_fecha(request.POST.get('fecha_compromiso')),
-            usuario=usuario,
-        )
-        datos.anotar(
-            orden, usuario, 'recibido',
-            'Reporte recibido de Ingeniería y abierto como orden de trabajo.'
-            if orden.origen else 'Orden de trabajo creada en Mantenimiento de flota.',
-        )
+    orden = Orden(
+        folio=folio,
+        unidad=unidad,
+        origen=origen.get('id', ''),
+        origen_asunto=_texto(origen.get('asunto'), 120),
+        linea=_texto(request.POST.get('linea') or informacion.get('linea'), 20) or unidad.linea,
+        estacion=_texto(request.POST.get('estacion') or informacion.get('estacion'), 60),
+        falla=_texto(request.POST.get('falla') or _resumen_reporte(origen), 400),
+        medio=_opcion(request.POST.get('medio'), datos.MEDIOS),
+        importancia=_opcion(request.POST.get('importancia'), datos.IMPORTANCIAS),
+        tipo=_opcion(request.POST.get('tipo'), datos.TIPOS),
+        estatus='recibido',
+        responsable=_empleado_de(request.POST.get('responsable')),
+        presupuesto=_decimal(request.POST.get('presupuesto')),
+        fecha_reporte=timezone.now(),
+        fecha_compromiso=_fecha(request.POST.get('fecha_compromiso')),
+        usuario=usuario,
+    )
+    datos.anotar(
+        orden, usuario, 'recibido',
+        'Reporte recibido de Ingeniería y abierto como orden de trabajo.'
+        if orden.origen else 'Orden de trabajo creada en Mantenimiento de flota.',
+    )
+    agregar_orden(orden)
 
     if origen.get('archivo'):
         marcar_leida(ROL, origen['archivo'])
@@ -237,11 +236,10 @@ def ordenes(request):
     filtro_estatus = _opcion(request.GET.get('estatus'), datos.ESTATUS)
     filtro_importancia = _opcion(request.GET.get('importancia'), datos.IMPORTANCIAS)
 
-    consulta = Orden.objects.select_related('unidad').order_by('-fecha_reporte')
-    if filtro_estatus:
-        consulta = consulta.filter(estatus=filtro_estatus)
-    if filtro_importancia:
-        consulta = consulta.filter(importancia=filtro_importancia)
+    consulta = ordenes_filtradas(
+        estatus=filtro_estatus or None,
+        importancia=filtro_importancia or None,
+    )
 
     filas = [{
         'folio': orden.folio,
@@ -269,7 +267,9 @@ def ordenes(request):
 
 @rol_requerido(ROL)
 def orden(request, folio):
-    actual = get_object_or_404(Orden.objects.select_related('unidad'), folio=folio)
+    actual = orden_por_folio(folio)
+    if actual is None:
+        raise Http404
 
     if request.method == 'POST':
         accion = request.POST.get('accion')
@@ -281,10 +281,10 @@ def orden(request, folio):
         'orden',
         orden=actual,
         materiales_orden=_materiales(actual),
-        inventario=Material.objects.all(),
+        inventario=todos_materiales(),
         empleados=_empleados(),
         historial=_bitacora(actual),
-        unidades=Unidad.objects.all(),
+        unidades=todas_unidades(),
         costo_materiales=datos.costo_materiales(actual),
         costo_total=datos.costo_total(actual),
         desviacion=datos.desviacion(actual),
@@ -298,13 +298,13 @@ def orden(request, folio):
 
 
 def _atender_orden(request, actual):
-    """Aplica la acción enviada desde la pantalla de la orden."""
     usuario = _usuario(request)
     accion = request.POST.get('accion')
 
     if accion == 'clasificar':
-        unidad = Unidad.objects.filter(pk=request.POST.get('unidad', '')).first()
-        actual.unidad = unidad or actual.unidad
+        unidad = unidad_por_numero(request.POST.get('unidad', ''))
+        if unidad is not None:
+            actual.unidad = unidad
         actual.linea = _texto(request.POST.get('linea'), 20)
         actual.estacion = _texto(request.POST.get('estacion'), 60)
         actual.falla = _texto(request.POST.get('falla'), 400)
@@ -315,7 +315,6 @@ def _atender_orden(request, actual):
         actual.responsable = _empleado_de(request.POST.get('responsable'))
         actual.fecha_compromiso = _fecha(request.POST.get('fecha_compromiso'))
         actual.presupuesto = _decimal(request.POST.get('presupuesto'))
-        actual.save()
         datos.anotar(actual, usuario, actual.estatus, 'Se actualizó la clasificación de la orden.')
         messages.success(request, 'Datos de la orden guardados.')
         return
@@ -331,7 +330,6 @@ def _atender_orden(request, actual):
             actual.estatus = nuevo
             if nuevo == 'entregado':
                 actual.fecha_entrega = timezone.localdate()
-            actual.save()
             datos.anotar(
                 actual, usuario, nuevo,
                 nota or f'Estatus cambiado a {datos.etiqueta(datos.ESTATUS, nuevo)}.',
@@ -340,53 +338,57 @@ def _atender_orden(request, actual):
         return
 
     if accion == 'material':
-        material = Material.objects.filter(pk=request.POST.get('clave', '')).first()
+        material = material_por_clave(request.POST.get('clave', ''))
         if material is None:
             messages.error(request, 'Elige un material del inventario.')
             return
         cantidad = _entero(request.POST.get('cantidad'))
-        with transaction.atomic():
-            error = datos.mover(material, 'salida', cantidad, actual.folio, usuario)
-            if error:
-                messages.error(request, error)
-                return
-            OrdenMaterial.objects.create(
-                orden=actual,
-                clave=material,
-                cantidad=cantidad,
-                costo_unitario=material.costo_unitario,
-                total=material.costo_unitario * cantidad,
-                fecha=timezone.now(),
-            )
-            datos.anotar(
-                actual, usuario, actual.estatus,
-                'Se cargó material: {} {} de {}.'.format(cantidad, material.unidad, material.nombre),
-            )
+        error = datos.mover(material, 'salida', cantidad, actual.folio, usuario)
+        if error:
+            messages.error(request, error)
+            return
+        linea = OrdenMaterial(
+            orden=actual,
+            clave=material,
+            cantidad=cantidad,
+            costo_unitario=material.costo_unitario,
+            total=material.costo_unitario * cantidad,
+            fecha=timezone.now(),
+        )
+        actual.materiales.append(linea)
+        datos.anotar(
+            actual, usuario, actual.estatus,
+            'Se cargó material: {} {} de {}.'.format(cantidad, material.unidad, material.nombre),
+        )
         messages.success(request, 'Material cargado a la orden y descontado del inventario.')
         return
 
     if accion == 'devolver':
         indice = _texto(request.POST.get('indice'), 20)
-        linea = actual.materiales.filter(pk=indice).first() if indice.isdigit() else None
+        linea = None
+        if indice.isdigit():
+            for l in actual.materiales:
+                if l.id == int(indice):
+                    linea = l
+                    break
         if linea is None:
             messages.error(request, 'No se encontró ese material en la orden.')
             return
-        with transaction.atomic():
-            datos.mover(linea.clave, 'entrada', linea.cantidad, actual.folio, usuario)
-            datos.anotar(
-                actual, usuario, actual.estatus,
-                'Se devolvió al inventario: {} de {}.'.format(linea.cantidad, linea.clave.nombre),
-            )
-            linea.delete()
+        datos.mover(linea.clave, 'entrada', linea.cantidad, actual.folio, usuario)
+        datos.anotar(
+            actual, usuario, actual.estatus,
+            'Se devolvió al inventario: {} de {}.'.format(linea.cantidad, linea.clave.nombre),
+        )
+        actual.materiales = [l for l in actual.materiales if l.id != linea.id]
         messages.success(request, 'Material devuelto al inventario.')
         return
 
     if accion == 'mano_obra':
         monto = _decimal(request.POST.get('mano_obra'))
         actual.mano_obra = monto
-        actual.save()
         datos.anotar(actual, usuario, actual.estatus, f'Mano de obra registrada: ${monto:,.2f}.')
         messages.success(request, 'Mano de obra actualizada.')
+        return
 
 
 # --- Unidades ---------------------------------------------------------------
@@ -400,10 +402,10 @@ def unidades(request):
             tipo = _opcion(request.POST.get('tipo'), datos.TIPOS_UNIDAD)
             if not numero or not tipo:
                 messages.error(request, 'Escribe el número económico y elige el tipo de unidad.')
-            elif Unidad.objects.filter(pk=numero).exists():
+            elif existe_unidad(numero):
                 messages.error(request, f'La unidad {numero} ya está registrada.')
             else:
-                Unidad.objects.create(
+                unidad = Unidad(
                     numero_economico=numero,
                     tipo=tipo,
                     linea=_texto(request.POST.get('linea'), 20),
@@ -412,9 +414,10 @@ def unidades(request):
                     operador=_empleado_de(request.POST.get('operador')),
                     kilometraje=_entero(request.POST.get('kilometraje')),
                 )
+                agregar_unidad(unidad)
                 messages.success(request, f'Unidad {numero} agregada a la flota.')
         elif accion == 'actualizar':
-            unidad = Unidad.objects.filter(pk=request.POST.get('numero_economico', '')).first()
+            unidad = unidad_por_numero(request.POST.get('numero_economico', ''))
             if unidad is None:
                 messages.error(request, 'No encontré esa unidad.')
             else:
@@ -423,13 +426,13 @@ def unidades(request):
                 unidad.estatus = _opcion(request.POST.get('estatus'), datos.ESTATUS_UNIDAD) or unidad.estatus
                 unidad.operador = _empleado_de(request.POST.get('operador'))
                 unidad.kilometraje = _entero(request.POST.get('kilometraje'))
-                unidad.save()
                 messages.success(request, f'Unidad {unidad.numero_economico} actualizada.')
         return redirect('mant_flota:unidades')
 
     abiertas = {}
-    for fila in Orden.objects.exclude(estatus__in=datos.CERRADOS).values('unidad_id'):
-        abiertas[fila['unidad_id']] = abiertas.get(fila['unidad_id'], 0) + 1
+    for fila in todas_ordenes():
+        if fila.estatus not in datos.CERRADOS:
+            abiertas[fila.unidad_id] = abiertas.get(fila.unidad_id, 0) + 1
 
     filas = [{
         'numero_economico': unidad.numero_economico,
@@ -442,7 +445,7 @@ def unidades(request):
         'operador': unidad.operador,
         'kilometraje': unidad.kilometraje,
         'abiertas': abiertas.get(unidad.numero_economico, 0),
-    } for unidad in Unidad.objects.select_related('operador')]
+    } for unidad in todas_unidades()]
 
     return render(request, 'mant_flota/vista/unidades.html', _ctx(
         'unidades', filas=filas, empleados=_empleados(),
@@ -461,10 +464,10 @@ def inventario(request):
             nombre = _texto(request.POST.get('nombre'), 80)
             if not clave or not nombre:
                 messages.error(request, 'La clave y el nombre del material son obligatorios.')
-            elif Material.objects.filter(pk=clave).exists():
+            elif existe_material(clave):
                 messages.error(request, f'La clave {clave} ya existe; registra una entrada para sumar existencia.')
             else:
-                Material.objects.create(
+                material = Material(
                     clave=clave,
                     nombre=nombre,
                     unidad=_texto(request.POST.get('unidad'), 12) or 'pza',
@@ -472,9 +475,10 @@ def inventario(request):
                     minimo=_entero(request.POST.get('minimo')),
                     costo_unitario=_decimal(request.POST.get('costo')),
                 )
+                agregar_material(material)
                 messages.success(request, f'Material {clave} agregado al inventario.')
         elif accion == 'entrada':
-            material = Material.objects.filter(pk=request.POST.get('clave', '')).first()
+            material = material_por_clave(request.POST.get('clave', ''))
             if material is None:
                 messages.error(request, 'Elige un material del inventario.')
             else:
@@ -496,17 +500,17 @@ def inventario(request):
         'faltante': max(material.minimo - material.existencia, 0),
         'costo': float(material.costo_unitario),
         'valor': round(material.existencia * float(material.costo_unitario), 2),
-    } for material in Material.objects.all()]
+    } for material in todos_materiales()]
 
     movimientos = [{
         'cuando': movimiento.fecha,
         'tipo': 'Entrada' if movimiento.tipo == 'entrada' else 'Salida',
-        'nombre': movimiento.clave.nombre,
+        'nombre': movimiento.clave.nombre if movimiento.clave else '',
         'cantidad': movimiento.cantidad,
-        'unidad': movimiento.clave.unidad,
+        'unidad': movimiento.clave.unidad if movimiento.clave else '',
         'folio': movimiento.folio or '—',
         'usuario': movimiento.usuario or '—',
-    } for movimiento in Movimiento.objects.select_related('clave')[:30]]
+    } for movimiento in todos_movimientos()[:30]]
 
     return render(request, 'mant_flota/vista/inventario.html', _ctx(
         'inventario',
@@ -523,7 +527,7 @@ def inventario(request):
 @rol_requerido(ROL)
 def costos(request):
     filas = []
-    for orden in Orden.objects.select_related('unidad'):
+    for orden in todas_ordenes():
         refacciones = datos.costo_materiales(orden)
         mano_obra = float(orden.mano_obra or 0)
         filas.append({
@@ -556,10 +560,8 @@ def costos(request):
 
 # --- Reportes de consumido, faltante y entrega ------------------------------
 
-# Ingeniería y proyectos es el único destino del envío de reportes.
 DESTINO_REPORTES = 'ingenieria'
 
-# Reportes que genera el departamento y que se pueden enviar.
 ENVIABLES = (
     ('consumido', 'Material consumido'),
     ('faltante', 'Material faltante'),
@@ -575,15 +577,14 @@ def _entregas():
         'tipo_nombre': datos.etiqueta(datos.TIPOS, orden.tipo),
         'entrega': orden.fecha_entrega,
         'costo': datos.costo_total(orden),
-        'materiales': orden.materiales.count(),
+        'materiales': len(orden.materiales),
         'orden_de': orden.fecha_reporte,
-    } for orden in Orden.objects.filter(estatus__in=('terminado', 'entregado')).select_related('unidad')]
-    filas.sort(key=lambda fila: fila['orden_de'], reverse=True)
+    } for orden in todas_ordenes() if orden.estatus in ('terminado', 'entregado')]
+    filas.sort(key=lambda fila: fila['orden_de'] or timezone.now(), reverse=True)
     return filas
 
 
 def _enviar_reportes(request, consumido, faltantes, entregas):
-    """Manda a Ingeniería y proyectos los reportes que se marcaron en la pantalla."""
     elegidos = [clave for clave in request.POST.getlist('reporte') if clave in dict(ENVIABLES)]
     if not elegidos:
         messages.error(request, 'Elige al menos un reporte para enviar.')
@@ -641,7 +642,9 @@ def reportes(request):
 
 @rol_requerido(ROL)
 def entrega(request, folio):
-    actual = get_object_or_404(Orden.objects.select_related('unidad'), folio=folio)
+    actual = orden_por_folio(folio)
+    if actual is None:
+        raise Http404
     return render(request, 'mant_flota/vista/entrega.html', _ctx(
         'entrega',
         orden=actual,

@@ -1,0 +1,126 @@
+{% extends 'mant_infraestructura/vista/base_infra.html' %}
+
+{% block modulo_infra %}
+<div class="infra-two-col">
+  <div class="infra-card">
+    <h3>Programar Fecha y Horario</h3>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="crear_horario">
+
+      <div class="infra-form-group">
+        <label>Instalación fija o tramo de vía</label>
+        <input type="text" name="instalacion" class="infra-input" placeholder="Ej. Línea 2 · Vía 1 Pino Suárez - Zócalo" required>
+      </div>
+
+      <div class="infra-form-grid" style="margin-bottom:0.75rem;">
+        <div class="infra-form-group">
+          <label>Área / Sistema</label>
+          <select name="categoria" class="infra-select">
+            <option value="Vías y Aparatos de Vía">Vías y Aparatos de Vía</option>
+            <option value="Catenaria y Subestaciones">Catenaria y Subestaciones</option>
+            <option value="Estaciones y Obra Civil">Estaciones y Obra Civil</option>
+            <option value="Señalización y Control">Señalización y Control</option>
+          </select>
+        </div>
+        <div class="infra-form-group">
+          <label>Tipo de intervención</label>
+          <select name="tipo" class="infra-select">
+            <option value="Preventivo">Preventivo</option>
+            <option value="Correctivo">Correctivo</option>
+            <option value="Emergencia">Emergencia</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="infra-form-grid" style="margin-bottom:0.75rem;">
+        <div class="infra-form-group">
+          <label>Fecha programada</label>
+          <input type="date" name="fecha" class="infra-input" value="2026-12-05" required>
+        </div>
+        <div class="infra-form-group">
+          <label>Hora inicio</label>
+          <input type="time" name="hora_inicio" class="infra-input" value="00:15" required>
+        </div>
+        <div class="infra-form-group">
+          <label>Hora fin</label>
+          <input type="time" name="hora_fin" class="infra-input" value="04:15" required>
+        </div>
+      </div>
+
+      <div class="infra-form-grid" style="margin-bottom:0.9rem;">
+        <div class="infra-form-group">
+          <label>Ventana operativa</label>
+          <select name="ventana" class="infra-select">
+            <option value="Nocturna (Corte de tracción)">Nocturna (Corte de tracción)</option>
+            <option value="Diurna controlada (Acordonamiento)">Diurna controlada (Acordonamiento)</option>
+            <option value="Cierre parcial de fin de semana">Cierre parcial de fin de semana</option>
+          </select>
+        </div>
+        <div class="infra-form-group">
+          <label>Responsable asignado</label>
+          <select name="responsable" class="infra-select">
+            {% for p in personal %}
+              <option value="{{ p.nombre }}">{{ p.nombre }} ({{ p.cuadrilla }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <button type="submit" class="infra-btn">Agendar Mantenimiento</button>
+    </form>
+  </div>
+
+  <div class="infra-card">
+    <div class="infra-card-header">
+      <h3>Cronograma de Intervenciones</h3>
+      <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+        <a href="/infraestructura/horarios/?estado=Todos" class="infra-btn-sec infra-ajax-link">Todos</a>
+        <a href="/infraestructura/horarios/?estado=Programado" class="infra-btn-sec infra-ajax-link">Programados</a>
+        <a href="/infraestructura/horarios/?estado=En%20curso" class="infra-btn-sec infra-ajax-link">En curso</a>
+        <a href="/infraestructura/horarios/?estado=Completado" class="infra-btn-sec infra-ajax-link">Completados</a>
+      </div>
+    </div>
+
+    <div class="infra-table-wrap">
+      <table class="infra-table">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Instalación / Vía</th>
+            <th>Fecha y Horario</th>
+            <th>Ventana y Responsable</th>
+            <th>Estatus</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in horarios %}
+          <tr>
+            <td style="white-space:nowrap;"><strong>{{ h.folio }}</strong><br><small>{{ h.tipo }}</small></td>
+            <td>{{ h.instalacion }}<br><small style="opacity:0.75;">{{ h.categoria }}</small></td>
+            <td style="white-space:nowrap;"><strong>{{ h.fecha }}</strong><br>{{ h.hora_inicio }} - {{ h.hora_fin }}</td>
+            <td><small>{{ h.ventana }}</small><br><strong>{{ h.responsable }}</strong></td>
+            <td>
+              <form method="post" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="cambiar_estado">
+                <input type="hidden" name="folio" value="{{ h.folio }}">
+                <select name="nuevo_estado" class="infra-select infra-status-select" onchange="this.form.requestSubmit()">
+                  <option value="Programado" {% if h.estado == 'Programado' %}selected{% endif %}>Programado</option>
+                  <option value="En curso" {% if h.estado == 'En curso' %}selected{% endif %}>En curso</option>
+                  <option value="Completado" {% if h.estado == 'Completado' %}selected{% endif %}>Completado</option>
+                </select>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5">No hay mantenimientos registrados bajo este filtro.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

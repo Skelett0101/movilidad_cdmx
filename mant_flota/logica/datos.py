@@ -1,13 +1,17 @@
-"""Catálogos y reglas compartidas de Mantenimiento de flota.
-
-Los datos viven en las tablas flota_* de la base (database/movilidad_db.sql) y
-sus modelos están en logica/models.py con managed = False. Aquí sólo van los
-catálogos, los cálculos de costo y los movimientos de inventario.
-"""
-from django.db.models import F, Sum
+"""Catálogos y reglas compartidas de Mantenimiento de flota (en memoria)."""
+from datetime import date, datetime
 from django.utils import timezone
 
-from .models import Bitacora, Material, Movimiento, Orden
+from .models import (
+    UNIDADES, MATERIALES, ORDENES, MOVIMIENTOS,
+    nuevo_folio as _nuevo_folio_modelo,
+    Empleado, Unidad, Material, Orden, OrdenMaterial, Movimiento, Bitacora,
+    todos_empleados, empleado_por_id, todas_unidades, unidad_por_numero,
+    existe_unidad, todos_materiales, material_por_clave, existe_material,
+    todas_ordenes, orden_por_folio, ordenes_filtradas, nuevo_folio,
+    agregar_unidad, agregar_material, agregar_orden, agregar_movimiento,
+    todos_movimientos,
+)
 
 MEDIOS = [
     ('radio', 'Radio'),
@@ -56,29 +60,23 @@ ESTATUS_UNIDAD = [
 CERRADOS = ('entregado', 'cancelado')
 
 
+def nuevo_folio():
+    return _nuevo_folio_modelo()
+
+
 def hoy():
     return timezone.localdate().isoformat()
 
 
 def etiqueta(catalogo, clave, por_defecto='—'):
-    """Nombre legible de una opción del catálogo."""
     for valor, nombre in catalogo:
         if valor == clave:
             return nombre
     return por_defecto
 
 
-def nuevo_folio():
-    """Siguiente folio del año: FL-2026-0003."""
-    prefijo = f'FL-{timezone.localdate().year}-'
-    ultimo = (Orden.objects.filter(folio__startswith=prefijo)
-              .order_by('-folio').values_list('folio', flat=True).first())
-    numero = int(ultimo.split('-')[-1]) + 1 if ultimo else 1
-    return f'{prefijo}{numero:04d}'
-
-
 def costo_materiales(orden):
-    total = orden.materiales.aggregate(t=Sum('total'))['t']
+    total = sum((linea.total for linea in orden.materiales), 0)
     return round(float(total or 0), 2)
 
 
@@ -87,7 +85,6 @@ def costo_total(orden):
 
 
 def desviacion(orden):
-    """Diferencia contra el presupuesto, o None si no se capturó presupuesto."""
     presupuesto = float(orden.presupuesto or 0)
     if not presupuesto:
         return None
@@ -101,31 +98,34 @@ def vencida(orden):
 
 
 def faltantes():
-    """Materiales por debajo del mínimo, con lo que cuesta reponerlos."""
     filas = []
-    for material in Material.objects.filter(existencia__lt=F('minimo')):
-        falta = material.minimo - material.existencia
-        filas.append({
-            'clave': material.clave,
-            'nombre': material.nombre,
-            'unidad': material.unidad,
-            'existencia': material.existencia,
-            'minimo': material.minimo,
-            'faltante': falta,
-            'reposicion': round(falta * float(material.costo_unitario), 2),
-        })
+    for material in MATERIALES:
+        if material.existencia < material.minimo:
+            falta = material.minimo - material.existencia
+            filas.append({
+                'clave': material.clave,
+                'nombre': material.nombre,
+                'unidad': material.unidad,
+                'existencia': material.existencia,
+                'minimo': material.minimo,
+                'faltante': falta,
+                'reposicion': round(falta * float(material.costo_unitario), 2),
+            })
     filas.sort(key=lambda fila: (-fila['faltante'], fila['nombre']))
     return filas
 
 
 def consumido():
-    """Total de material que salió del inventario, por clave."""
     acumulado = {}
-    for movimiento in Movimiento.objects.filter(tipo='salida').select_related('clave'):
-        fila = acumulado.setdefault(movimiento.clave_id, {
-            'clave': movimiento.clave_id,
-            'nombre': movimiento.clave.nombre,
-            'unidad': movimiento.clave.unidad,
+    for movimiento in MOVIMIENTOS:
+        if movimiento.tipo != 'salida':
+            continue
+        material = movimiento.clave
+        clave = material.clave if material else ''
+        fila = acumulado.setdefault(clave, {
+            'clave': clave,
+            'nombre': material.nombre if material else '',
+            'unidad': material.unidad if material else '',
             'cantidad': 0,
             'costo': 0.0,
         })
@@ -135,15 +135,13 @@ def consumido():
 
 
 def mover(material, tipo, cantidad, folio='', usuario=''):
-    """Registra una entrada o salida de inventario. Devuelve None si salió bien."""
     if cantidad <= 0:
         return 'La cantidad debe ser mayor que cero.'
     if tipo == 'salida' and cantidad > material.existencia:
         return ('Sólo hay {} {} de {}. Registra una entrada antes de consumirlo.'
                 .format(material.existencia, material.unidad, material.nombre))
     material.existencia += cantidad if tipo == 'entrada' else -cantidad
-    material.save(update_fields=['existencia'])
-    Movimiento.objects.create(
+    movimiento = Movimiento(
         tipo=tipo,
         clave=material,
         cantidad=cantidad,
@@ -152,15 +150,17 @@ def mover(material, tipo, cantidad, folio='', usuario=''):
         usuario=usuario or '',
         fecha=timezone.now(),
     )
+    agregar_movimiento(movimiento)
     return None
 
 
 def anotar(orden, usuario, estatus, nota):
-    """Agrega un paso a la bitácora de la orden."""
-    Bitacora.objects.create(
+    bitacora = Bitacora(
         orden=orden,
         fecha=timezone.now(),
         usuario=(usuario or '')[:150],
         estatus=estatus or orden.estatus,
         nota=(nota or '')[:400],
     )
+    orden.bitacora.append(bitacora)
+    return bitacora

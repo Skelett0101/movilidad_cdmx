@@ -1,0 +1,47 @@
+[
+  {
+    "numero_economico": "B-118",
+    "tipo": "autobus",
+    "linea": "6",
+    "modelo": "Volvo 7900",
+    "estatus": "disponible",
+    "operador_id": "",
+    "kilometraje": 96500
+  },
+  {
+    "numero_economico": "BI-012",
+    "tipo": "bici",
+    "linea": "1",
+    "modelo": "Bici urbana",
+    "estatus": "disponible",
+    "operador_id": "",
+    "kilometraje": 0
+  },
+  {
+    "numero_economico": "C-045",
+    "tipo": "cabina",
+    "linea": "4",
+    "modelo": "Nissan NV350",
+    "estatus": "disponible",
+    "operador_id": "",
+    "kilometraje": 48200
+  },
+  {
+    "numero_economico": "T-204",
+    "tipo": "tren",
+    "linea": "3",
+    "modelo": "NM-07",
+    "estatus": "disponible",
+    "operador_id": 3,
+    "kilometraje": 184000
+  },
+  {
+    "numero_economico": "T-210",
+    "tipo": "tren",
+    "linea": "3",
+    "modelo": "NM-07",
+    "estatus": "en_taller",
+    "operador_id": "",
+    "kilometraje": 201500
+  }
+]
